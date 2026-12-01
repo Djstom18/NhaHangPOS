@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using NhaHang.DAO.Repositories;
 using NhaHang.Models.Common;
 using Npgsql;
@@ -6,8 +7,9 @@ namespace NhaHang.BUS.Base;
 
 /// <summary>
 /// Lớp cơ sở cho tầng BUS:
-/// Bắt PostgresException từ tầng CSDL, mở Transaction độc lập thứ 2 ghi nhật ký THAT_BAI (Nhánh D),
-/// và dịch SQLSTATE sang mã lỗi HTTP tương ứng.
+/// Bắt PostgresException và DbUpdateException (EF Core) từ tầng CSDL,
+/// mở Transaction độc lập thứ 2 ghi nhật ký THAT_BAI (Nhánh D),
+/// và dịch lỗi sang BusinessException với mã HTTP + thông báo tiếng Việt rõ ràng.
 /// </summary>
 public abstract class BaseBus
 {
@@ -32,29 +34,21 @@ public abstract class BaseBus
         }
         catch (PostgresException pgEx)
         {
-            var chiTietLoi = $"[SQLSTATE {pgEx.SqlState}] {pgEx.MessageText}";
-            if (!string.IsNullOrWhiteSpace(pgEx.Detail))
-            {
-                chiTietLoi += $" | Detail: {pgEx.Detail}";
-            }
-
-            // Transaction độc lập thứ 2 (Nhánh D): vẫn lưu được log dù Transaction chính đã ROLLBACK
-            try
-            {
-                await _auditLogDao.GhiNhatKyThatBaiAsync(
-                    userContext,
-                    bangTacDong,
-                    maBanGhi,
-                    hanhDong,
-                    chiTietLoi,
-                    CancellationToken.None);
-            }
-            catch
-            {
-                // Không che khuất lỗi gốc từ PostgreSQL nếu ghi log phụ gặp sự cố
-            }
-
+            await TryLogFailureAsync(userContext, bangTacDong, maBanGhi, hanhDong, FormatPostgresDetail(pgEx));
             throw MapPostgresException(pgEx);
+        }
+        catch (DbUpdateException dbEx)
+        {
+            var innerPgEx = FindInnerPostgresException(dbEx);
+            if (innerPgEx is not null)
+            {
+                await TryLogFailureAsync(userContext, bangTacDong, maBanGhi, hanhDong, FormatPostgresDetail(innerPgEx));
+                throw MapPostgresException(innerPgEx);
+            }
+
+            var rootMessage = ExtractRootMessage(dbEx);
+            await TryLogFailureAsync(userContext, bangTacDong, maBanGhi, hanhDong, $"[EF_CORE] {rootMessage}");
+            throw MapDbUpdateException(dbEx);
         }
     }
 
@@ -99,5 +93,75 @@ public abstract class BaseBus
         };
 
         return new BusinessException(statusCode, message, ex.SqlState, ex);
+    }
+
+    protected static BusinessException MapDbUpdateException(DbUpdateException ex)
+    {
+        var innerPgEx = FindInnerPostgresException(ex);
+        if (innerPgEx is not null)
+        {
+            return MapPostgresException(innerPgEx);
+        }
+
+        var rootMessage = ExtractRootMessage(ex);
+        return new BusinessException(400, $"Lỗi cập nhật dữ liệu CSDL: {rootMessage}", null, ex);
+    }
+
+    private async Task TryLogFailureAsync(
+        DbUserContext userContext,
+        string bangTacDong,
+        int? maBanGhi,
+        string hanhDong,
+        string chiTietLoi)
+    {
+        // Transaction độc lập thứ 2 (Nhánh D): vẫn lưu được log dù Transaction chính đã ROLLBACK
+        try
+        {
+            await _auditLogDao.GhiNhatKyThatBaiAsync(
+                userContext,
+                bangTacDong,
+                maBanGhi,
+                hanhDong,
+                chiTietLoi,
+                CancellationToken.None);
+        }
+        catch
+        {
+            // Không che khuất lỗi gốc từ CSDL nếu ghi log phụ gặp sự cố
+        }
+    }
+
+    private static string FormatPostgresDetail(PostgresException pgEx)
+    {
+        var chiTietLoi = $"[SQLSTATE {pgEx.SqlState}] {pgEx.MessageText}";
+        if (!string.IsNullOrWhiteSpace(pgEx.Detail))
+        {
+            chiTietLoi += $" | Detail: {pgEx.Detail}";
+        }
+
+        return chiTietLoi;
+    }
+
+    private static PostgresException? FindInnerPostgresException(Exception ex)
+    {
+        var current = ex.InnerException;
+        while (current is not null)
+        {
+            if (current is PostgresException pgEx)
+            {
+                return pgEx;
+            }
+
+            current = current.InnerException;
+        }
+
+        return null;
+    }
+
+    private static string ExtractRootMessage(DbUpdateException ex)
+    {
+        return ex.InnerException?.InnerException?.Message
+            ?? ex.InnerException?.Message
+            ?? ex.Message;
     }
 }

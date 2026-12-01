@@ -1,6 +1,6 @@
 # Workspace Rules — Hệ Thống Quản Lý Đặt Món Tại Nhà Hàng (9 Bảng Chuẩn 3NF)
 
-Tất cả trợ lý AI và thành viên phát triển trong dự án `NhaHangPOS` **BẮT BUỘC** tuân thủ tuyệt đối 4 nguyên tắc cốt lõi dưới đây:
+Tất cả trợ lý AI và thành viên phát triển trong dự án `NhaHangPOS` **BẮT BUỘC** tuân thủ tuyệt đối các nguyên tắc cốt lõi, chuẩn lập trình và quy tắc phối hợp nhóm dưới đây:
 
 ## 1. Chỉ Dùng Đúng 9 Bảng Chuẩn `snake_case` Của Hệ Thống
 - Chỉ sử dụng duy nhất 9 bảng đã chốt trong `database/01_schema_tables.sql`:
@@ -22,7 +22,10 @@ Tất cả trợ lý AI và thành viên phát triển trong dự án `NhaHangPO
   - `NhaHang.DAO` (chỉ tham chiếu `NhaHang.Models`)
   - `NhaHang.BUS` (tham chiếu `NhaHang.Models` và `NhaHang.DAO`)
   - `NhaHang.API` (chỉ tham chiếu `NhaHang.Models` và `NhaHang.BUS`)
-- **TUYỆT ĐỐI CẤM** `NhaHang.API` tham chiếu (`ProjectReference` hoặc `using`) tới `NhaHang.DAO`.
+- **Tách tầng nghiêm ngặt:**
+  - `NhaHang.API` và `GUI` **chỉ** gọi xuống tầng `BUS`.
+  - **TUYỆT ĐỐI CẤM** `NhaHang.API` tham chiếu (`ProjectReference` hoặc `using`) tới `NhaHang.DAO`.
+  - **TUYỆT ĐỐI CẤM** khởi tạo hoặc truy cập trực tiếp `AppDbContext` hay `NpgsqlConnection` ở tầng `API` và `BUS`.
 - Đăng ký Dependency Injection phải đi đúng chuỗi một chiều:
   - `NhaHang.DAO` cung cấp hàm mở rộng `AddDaoLayer(this IServiceCollection services, IConfiguration configuration)`.
   - `NhaHang.BUS` cung cấp hàm mở rộng `AddBusLayer(this IServiceCollection services, IConfiguration configuration)` và tự gọi `AddDaoLayer(configuration)` ở bên trong.
@@ -35,7 +38,7 @@ Tất cả trợ lý AI và thành viên phát triển trong dự án `NhaHangPO
   2. Chạy `SELECT set_config('app.ma_nv', @maNv, true);` và `SELECT set_config('app.db_role', @dbRole, true);` (phạm vi local theo Transaction).
   3. Chạy `SET LOCAL ROLE <whitelisted_role>;` với danh sách whitelist cố định từ JWT (`role_phucvu`, `role_bep`, `role_thungan`, `role_quanly`) để chống SQL Injection.
   4. Thực thi Stored Procedure / View / Query rồi `COMMIT` (nếu có lỗi thì `ROLLBACK` và ném nguyên `PostgresException` lên tầng BUS).
-- Riêng luồng ghi nhật ký thất bại (Nhánh D): khi `BaseBus` bắt `PostgresException` (do Transaction chính đã rollback), phải mở **Transaction độc lập thứ 2** qua `AuditLogDao` (chạy bằng `app_pool`, set `app.ma_nv` và `app.db_role`) để gọi `CALL sp_ghi_nhat_ky_that_bai(...)`.
+- Riêng luồng ghi nhật ký thất bại (Nhánh D): khi `BaseBus` bắt `PostgresException` hoặc `DbUpdateException` (do Transaction chính đã rollback), phải mở **Transaction độc lập thứ 2** qua `AuditLogDao` (chạy bằng `app_pool`, set `app.ma_nv` và `app.db_role`) để gọi `CALL sp_ghi_nhat_ky_that_bai(...)`.
 
 ## 4. Cấm Đẩy Logic Nghiệp Vụ & Toàn Vẹn CSDL Lên Code C#
 - 100% logic toàn vẹn dữ liệu và nghiệp vụ lõi phải thực thi tại tầng **PostgreSQL** (Stored Procedures, Functions, Triggers, Constraints, Partial Indexes):
@@ -45,4 +48,39 @@ Tất cả trợ lý AI và thành viên phát triển trong dự án `NhaHangPO
   - Kiểm soát máy trạng thái món ăn, chặn tăng số lượng dòng cũ (H7), chuyển bàn chống ABA giữ `ma_ban_goc` (H6).
   - Xác thực PIN Quản lý bằng `pgcrypto` (`fn_xac_thuc_pin_quan_ly`).
   - Tính tiền VND/VAT tập trung `NUMERIC(14,0)` qua `fn_tinh_hoa_don` (H5), Split Bill 1–N chống tính trùng (`UNIQUE(ma_ct_goi_mon)`), và khóa bất biến `hoa_don`, `chi_tiet_hoa_don`, `nhat_ky_thao_tac`.
-- Code C# (`API` & `BUS`) **chỉ** chịu trách nhiệm: validate định dạng đầu vào cơ bản, xác thực JWT, chuyển đổi DTO, điều phối gọi DAO/SP, bắt `PostgresException` để ánh xạ mã lỗi HTTP (`403`/`409`/`400`/`500`) và ghi nhận log thất bại ở Transaction độc lập thứ 2.
+- Code C# (`API` & `BUS`) **chỉ** chịu trách nhiệm: Defensive Validation đầu vào cơ bản, xác thực JWT, chuyển đổi DTO, điều phối gọi DAO/SP, bắt `PostgresException` / `DbUpdateException` để ánh xạ mã lỗi HTTP (`403`/`409`/`400`/`500`) kèm thông báo tiếng Việt rõ ràng và ghi nhận log thất bại ở Transaction độc lập thứ 2.
+
+## 5. Tổ Chức Theo Chức Năng (Feature-based) & Đặt Tên Chuẩn
+- Mã nguồn ở mỗi tầng (`Models`, `DAO`, `BUS`, `API`) phải được chia gọn thành **5 cụm nghiệp vụ**:
+  1. `Auth`: Đăng nhập, cấp/xác thực JWT.
+  2. `DanhMuc`: CRUD danh mục cơ bản (Bàn, Danh mục, Món ăn, Nhân viên) bằng EF Core.
+  3. `GoiMon`: Mở bàn, Gọi món, Điều chỉnh/Hủy thường, Chuyển bàn, Tách phiếu qua Stored Procedure.
+  4. `Bep`: Màn hình bếp (KDS), cập nhật trạng thái chế biến, hủy món ngoại lệ có PIN Quản lý.
+  5. `ThuNgan`: Xem tạm tính, Thanh toán, Split Bill 1–N, đóng phiếu không thu tiền, báo cáo & thống kê.
+- **Quy ước đặt tên bắt buộc:** Tên file, class, method và namespace chỉ dùng **tiếng Anh kỹ thuật** hoặc **tiếng Việt không dấu (ASCII)**; **TUYỆT ĐỐI CẤM** dùng ký tự tiếng Việt có dấu trong tên file, tên class hoặc namespace.
+
+## 6. Quy Tắc Phối Hợp Nhóm & Dùng Chung Phần Lõi
+- Mỗi thành viên chỉ tạo/chỉnh sửa file trong cụm nghiệp vụ được phân công.
+- Khi cần đăng ký thêm DAO hoặc BUS mới trong `DependencyInjection.cs`, **chỉ thêm dòng đăng ký mới vào cuối hàm** (không sắp xếp lại hay sửa các dòng đăng ký của thành viên khác) để tránh xung đột Git khi merge.
+- Mọi xử lý kết nối CSDL, thiết lập `SET LOCAL ROLE` và bắt/ghi log lỗi **bắt buộc dùng chung** `DbTransactionRunner` và `BaseBus`; **TUYỆT ĐỐI KHÔNG** tự viết lại logic mở kết nối hay `try/catch PostgresException` rải rác trong từng file chức năng.
+
+## 7. Chuẩn Truy Cập Dữ Liệu Tầng `DAO` (Transaction & `AsQueryable()`)
+- **Bắt buộc bọc Transaction cho mọi thao tác Ghi:** Ngoài các Stored Procedure chạy qua `DbTransactionRunner`, mọi hàm Thêm / Sửa / Xóa mềm sử dụng EF Core CRUD trong tầng `DAO` đều **bắt buộc** bọc trong Transaction tường minh:
+  ```csharp
+  await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
+  try
+  {
+      // Thao tác ghi EF Core + SaveChangesAsync
+      await tx.CommitAsync(cancellationToken);
+  }
+  catch
+  {
+      await tx.RollbackAsync(CancellationToken.None);
+      throw;
+  }
+  ```
+- **Lọc dữ liệu động tại CSDL bằng `AsQueryable()`:** Mọi hàm tìm kiếm, lọc, sắp xếp danh sách bằng EF Core **bắt buộc** khởi tạo từ `AsQueryable()` (ưu tiên kết hợp `AsNoTracking()` khi chỉ đọc), nối các điều kiện `.Where(...)` động theo bộ lọc đầu vào rồi mới gọi `.ToListAsync()` ở bước cuối cùng. **TUYỆT ĐỐI CẤM** tải toàn bộ bảng lên RAM (`ToListAsync()`) rồi mới dùng LINQ-to-Objects lọc bằng C#.
+
+## 8. Defensive Validation & Giải Nén Lỗi Tại Tầng `BUS`
+- **Defensive Validation tại tầng `BUS`:** Mọi phương thức ở tầng `BUS` bắt buộc kiểm tra lại các điều kiện đầu vào cơ bản (ví dụ: chuỗi rỗng/khoảng trắng, `soLuong <= 0`, `tuNgay > denNgay`, `giamGia < 0`, danh sách mã rỗng...) và ném `BusinessException` kèm thông báo tiếng Việt rõ ràng trước khi gọi xuống `DAO`.
+- **Giải nén lỗi EF Core (`DbUpdateException`) sang tiếng Việt:** Toàn bộ nghiệp vụ ở `BUS` phải kế thừa `BaseBus` và thực thi qua `ExecuteWithAuditAsync(...)`. `BaseBus` xử lý đồng nhất cả `PostgresException` lẫn `DbUpdateException`: ưu tiên giải nén `PostgresException` nằm trong `InnerException` để ánh xạ đúng SQLSTATE (`403`/`409`/`400`), hoặc trích xuất `ex.InnerException?.InnerException?.Message ?? ex.InnerException?.Message ?? ex.Message` nhằm luôn trả về Client thông báo lỗi tiếng Việt cụ thể, dễ hiểu.
