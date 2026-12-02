@@ -159,9 +159,11 @@ BEGIN
 
         v_so_hd_tren_phieu := CASE WHEN (v_i % 10 = 0) AND (v_tong_hd_da_tao <= 448) THEN 2 ELSE 1 END;
 
+        -- Tao phieu o trang thai DANG_MO truoc de khop Trigger trg_ctgm_chot_gia_va_kiem_soat (TV1),
+        -- sau khi chen du chi_tiet_goi_mon & hoa_don se UPDATE sang DA_THANH_TOAN o cuoi vong lap
         INSERT INTO phieu_goi_mon (ma_ban, ma_ban_goc, ma_nv_mo, thoi_gian_mo, thoi_gian_dong, trang_thai, ghi_chu)
         VALUES (
-            v_ma_ban, v_ma_ban, v_id_pv, v_tg_mo, v_tg_dong, 'DA_THANH_TOAN',
+            v_ma_ban, v_ma_ban, v_id_pv, v_tg_mo, NULL, 'DANG_MO',
             CASE WHEN v_so_hd_tren_phieu = 2 THEN N'Phiếu lịch sử tách 2 hóa đơn (Split Bill)' ELSE NULL END
         )
         RETURNING ma_phieu INTO v_ma_phieu;
@@ -247,7 +249,7 @@ BEGIN
 
         -- Bo sung du lieu HUY_HAO_HUT (moi 12 phieu co 1 dong huy hao hut du 4 nhom ly do)
         IF (v_i % 12 = 0) THEN
-            v_idx_mon := ((v_i % 12) + 1); -- chon mon che bien
+            v_idx_mon := (((v_i / 12 - 1) % LEAST(12, v_n_mon)) + 1); -- chon da dang mon che bien DANG_BAN
             INSERT INTO chi_tiet_goi_mon (
                 ma_phieu, ma_mon, ma_hd, so_luong, don_gia_ban, loai_phuc_vu,
                 trang_thai, thoi_gian_goi, thoi_gian_bat_dau_nau,
@@ -268,6 +270,12 @@ BEGIN
                 N'Dữ liệu mẫu báo cáo hao hụt theo lý do'
             );
         END IF;
+
+        -- Dong phieu sang DA_THANH_TOAN sau khi da chen xong toan bo chi tiet (tranh vi pham uq_ban_phieu_mo)
+        UPDATE phieu_goi_mon
+        SET trang_thai     = 'DA_THANH_TOAN',
+            thoi_gian_dong = v_tg_dong
+        WHERE ma_phieu = v_ma_phieu;
 
         v_i := v_i + 1;
     END LOOP;
