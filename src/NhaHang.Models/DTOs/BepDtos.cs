@@ -22,3 +22,13 @@ public class ManHinhBepItemDto
     public string? GhiChu { get; set; }
     public DateTimeOffset ThoiGianGoi { get; set; }
 }
+
+public record HuyMonNgoaiLeRequest(
+    int MaNvDuyet,
+    string Pin,
+    string MaLyDo,
+    string? GhiChu = null);
+
+public record ThaoTacThanhCongResponse(
+    string Message,
+    int MaCt);
