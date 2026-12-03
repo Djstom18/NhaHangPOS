@@ -14,7 +14,7 @@ export function renderLoginPage(container, onLoginSuccess) {
             <div class="login-card">
                 <div class="login-header">
                     <h1>NhaHangPOS</h1>
-                    <p>Hệ thống quản lý đặt món tại nhà hàng (Gói B1)</p>
+                    <p>Hệ thống quản lý đặt món tại nhà hàng</p>
                 </div>
 
                 <form id="login-form" class="form-stack">

@@ -1,4 +1,4 @@
-import { AuthStore } from "./auth-store.js";
+﻿import { AuthStore } from "./auth-store.js";
 
 export function showToast(message, type = "info") {
     let container = document.getElementById("toast-container");
@@ -52,7 +52,7 @@ async function request(method, path, body = null, options = {}) {
             body: body !== null ? JSON.stringify(body) : null
         });
     } catch {
-        const msg = `Kh�ng k?t n?i ???c t?i API (${baseUrl}). H�y ki?m tra server NhaHang.API ?� ch?y ch?a.`;
+        const msg = `Không kết nối được tới API (${baseUrl}). Hãy kiểm tra server NhaHang.API đã chạy chưa.`;
         if (!options.silentError) showToast(msg, "error");
         throw new ApiError(0, null, msg);
     }
@@ -70,7 +70,7 @@ async function request(method, path, body = null, options = {}) {
     if (!response.ok) {
         const statusCode = data?.statusCode || response.status;
         const sqlState = data?.sqlState || null;
-        const message = data?.message || `L?i HTTP ${response.status}`;
+        const message = data?.message || `Lỗi HTTP ${response.status}`;
 
         if (statusCode === 401 && !options.skipAuth) {
             AuthStore.clearSession();
