@@ -115,6 +115,8 @@ public class DanhMucDao
             entity.TenDm = req.TenDm.Trim();
             entity.MoTa = string.IsNullOrWhiteSpace(req.MoTa) ? null : req.MoTa.Trim();
             entity.IsActive = req.IsActive;
+            db.Entry(entity).Property(x => x.TenDm).IsModified = true;
+            db.Entry(entity).Property(x => x.IsActive).IsModified = true;
 
             await db.SaveChangesAsync(cancellationToken);
 
@@ -140,6 +142,7 @@ public class DanhMucDao
                 ?? throw new BusinessException(404, $"Không tìm thấy danh mục (ma_dm={maDm}).");
 
             entity.IsActive = false;
+            db.Entry(entity).Property(x => x.IsActive).IsModified = true;
             await db.SaveChangesAsync(cancellationToken);
         }, cancellationToken);
     }
@@ -239,6 +242,8 @@ public class DanhMucDao
             entity.DonViTinh = string.IsNullOrWhiteSpace(req.DonViTinh) ? "Phần" : req.DonViTinh.Trim();
             entity.CanCheBien = req.CanCheBien;
             entity.TrangThai = req.TrangThai.Trim();
+            db.Entry(entity).Property(x => x.TenMon).IsModified = true;
+            db.Entry(entity).Property(x => x.TrangThai).IsModified = true;
 
             await db.SaveChangesAsync(cancellationToken);
 
@@ -273,6 +278,7 @@ public class DanhMucDao
                 ?? throw new BusinessException(404, $"Không tìm thấy món ăn (ma_mon={maMon}).");
 
             entity.TrangThai = "NGUNG_BAN";
+            db.Entry(entity).Property(x => x.TrangThai).IsModified = true;
             await db.SaveChangesAsync(cancellationToken);
         }, cancellationToken);
     }
@@ -351,6 +357,8 @@ public class DanhMucDao
             entity.SucChua = req.SucChua;
             entity.TrangThai = req.TrangThai.Trim();
             entity.IsActive = req.IsActive;
+            db.Entry(entity).Property(x => x.TenBan).IsModified = true;
+            db.Entry(entity).Property(x => x.IsActive).IsModified = true;
 
             await db.SaveChangesAsync(cancellationToken);
 
@@ -378,6 +386,7 @@ public class DanhMucDao
                 ?? throw new BusinessException(404, $"Không tìm thấy bàn (ma_ban={maBan}).");
 
             entity.IsActive = false;
+            db.Entry(entity).Property(x => x.IsActive).IsModified = true;
             await db.SaveChangesAsync(cancellationToken);
         }, cancellationToken);
     }
@@ -462,6 +471,8 @@ public class DanhMucDao
             entity.HoTen = req.HoTen.Trim();
             entity.VaiTro = req.VaiTro.Trim();
             entity.IsActive = req.IsActive;
+            db.Entry(entity).Property(x => x.HoTen).IsModified = true;
+            db.Entry(entity).Property(x => x.IsActive).IsModified = true;
 
             if (!string.IsNullOrWhiteSpace(req.MatKhauMoi))
             {
@@ -500,6 +511,7 @@ public class DanhMucDao
                 ?? throw new BusinessException(404, $"Không tìm thấy nhân viên (ma_nv={maNv}).");
 
             entity.IsActive = false;
+            db.Entry(entity).Property(x => x.IsActive).IsModified = true;
             await db.SaveChangesAsync(cancellationToken);
         }, cancellationToken);
     }

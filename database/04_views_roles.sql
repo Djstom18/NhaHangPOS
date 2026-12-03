@@ -44,7 +44,8 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public
 GRANT SELECT ON danh_muc, mon_an, ban, phieu_goi_mon, chi_tiet_goi_mon TO role_phucvu;
 GRANT SELECT (ma_nv, ho_ten, vai_tro, is_active) ON nhan_vien TO role_phucvu;
 GRANT INSERT, UPDATE ON phieu_goi_mon, chi_tiet_goi_mon TO role_phucvu;
-GRANT UPDATE ON ban TO role_phucvu;
+REVOKE UPDATE ON ban FROM role_phucvu;
+GRANT UPDATE (trang_thai) ON ban TO role_phucvu;
 GRANT INSERT ON nhat_ky_thao_tac TO role_phucvu;
 
 -- 3.2. role_bep
@@ -58,7 +59,9 @@ GRANT INSERT ON nhat_ky_thao_tac TO role_bep;
 GRANT SELECT ON danh_muc, mon_an, ban, phieu_goi_mon, chi_tiet_goi_mon, hoa_don, chi_tiet_hoa_don TO role_thungan;
 GRANT SELECT (ma_nv, ho_ten, vai_tro, is_active) ON nhan_vien TO role_thungan;
 GRANT INSERT ON hoa_don, chi_tiet_hoa_don, nhat_ky_thao_tac TO role_thungan;
-GRANT UPDATE ON chi_tiet_goi_mon, phieu_goi_mon, ban TO role_thungan;
+GRANT UPDATE ON chi_tiet_goi_mon, phieu_goi_mon TO role_thungan;
+REVOKE UPDATE ON ban FROM role_thungan;
+GRANT UPDATE (trang_thai) ON ban TO role_thungan;
 REVOKE UPDATE, DELETE ON hoa_don, chi_tiet_hoa_don, nhat_ky_thao_tac FROM role_thungan;
 
 -- 3.4. role_quanly

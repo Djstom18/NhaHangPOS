@@ -683,7 +683,9 @@ $$;
 GRANT SELECT ON ban, danh_muc, mon_an, phieu_goi_mon, chi_tiet_goi_mon, hoa_don, chi_tiet_hoa_don TO role_thungan;
 GRANT SELECT (ma_nv, ho_ten, vai_tro, is_active) ON nhan_vien TO role_thungan;
 GRANT INSERT ON hoa_don, chi_tiet_hoa_don, nhat_ky_thao_tac TO role_thungan;
-GRANT UPDATE ON ban, phieu_goi_mon, chi_tiet_goi_mon TO role_thungan;
+GRANT UPDATE ON phieu_goi_mon, chi_tiet_goi_mon TO role_thungan;
+REVOKE UPDATE ON ban FROM role_thungan;
+GRANT UPDATE (trang_thai) ON ban TO role_thungan;
 GRANT USAGE, SELECT ON SEQUENCE hoa_don_ma_hd_seq, chi_tiet_hoa_don_ma_ct_hd_seq, nhat_ky_thao_tac_ma_log_seq TO role_thungan;
 REVOKE UPDATE, DELETE ON hoa_don, chi_tiet_hoa_don, nhat_ky_thao_tac FROM role_thungan;
 
