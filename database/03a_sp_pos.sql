@@ -113,6 +113,31 @@ CREATE TRIGGER trg_ctgm_chot_gia_va_kiem_soat
     FOR EACH ROW
     EXECUTE FUNCTION fn_trg_ctgm_chot_gia_va_kiem_soat();
 
+-- ----------------------------------------------------------------------------
+-- TRIGGER 2: KHOA BAT BIEN ma_ban_goc, ma_nv_mo, thoi_gian_mo TREN phieu_goi_mon (H6)
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_trg_pgm_bat_bien_ban_goc()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.ma_ban_goc IS DISTINCT FROM OLD.ma_ban_goc
+       OR NEW.ma_nv_mo IS DISTINCT FROM OLD.ma_nv_mo
+       OR NEW.thoi_gian_mo IS DISTINCT FROM OLD.thoi_gian_mo THEN
+        RAISE EXCEPTION 'Khong duoc phep thay doi ma_ban_goc, ma_nv_mo hoac thoi_gian_mo cua phieu goi mon (H6).'
+            USING ERRCODE = 'P0001';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_pgm_bat_bien_ban_goc ON phieu_goi_mon;
+CREATE TRIGGER trg_pgm_bat_bien_ban_goc
+    BEFORE UPDATE ON phieu_goi_mon
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_trg_pgm_bat_bien_ban_goc();
+
 
 -- ============================================================================
 -- PHAN 2: 5 STORED PROCEDURES PHAN HE BAN & GOI MON (POS)
