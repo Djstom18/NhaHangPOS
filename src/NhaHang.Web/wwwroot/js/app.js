@@ -1,0 +1,90 @@
+﻿import { AuthStore } from "./core/auth-store.js";
+import { showToast } from "./core/api-client.js";
+import { renderLoginPage } from "./pages/login.js";
+import { renderGoiMonPage } from "./pages/goi-mon.js";
+import { renderBepPage } from "./pages/bep.js";
+import { renderThuNganPage } from "./pages/thu-ngan.js";
+import { renderBaoCaoPage } from "./pages/bao-cao.js";
+
+const TABS = [
+    { id: "goi-mon", label: "1. Bàn & Gọi món (TV1)", render: renderGoiMonPage },
+    { id: "bep", label: "2. Màn hình Bếp (TV2)", render: renderBepPage },
+    { id: "thu-ngan", label: "3. Thu ngân & Split Bill (TV3)", render: renderThuNganPage },
+    { id: "bao-cao", label: "4. Báo cáo & Nhật ký (TV3)", render: renderBaoCaoPage }
+];
+
+function getDefaultTabByRole(vaiTro) {
+    switch (vaiTro) {
+        case "PHUC_VU": return "goi-mon";
+        case "BEP": return "bep";
+        case "THU_NGAN": return "thu-ngan";
+        case "QUAN_LY": return "bao-cao";
+        default: return "goi-mon";
+    }
+}
+
+const appRoot = document.getElementById("app");
+
+function renderMainShell(session) {
+    let activeTabId = getDefaultTabByRole(session.vaiTro);
+
+    appRoot.innerHTML = `
+        <header class="topbar">
+            <div class="brand">
+                <span>NhaHangPOS</span>
+            </div>
+            <nav class="nav-tabs" id="nav-tabs"></nav>
+            <div class="user-info">
+                <span><strong>${session.hoTen}</strong> (ID: ${session.maNv})</span>
+                <span class="role-badge">${session.vaiTro}</span>
+                <button id="btn-logout" class="btn btn-outline btn-sm">Đăng xuất</button>
+            </div>
+        </header>
+        <main class="main-content">
+            <div id="page-container"></div>
+        </main>
+    `;
+
+    const navTabs = appRoot.querySelector("#nav-tabs");
+    const pageContainer = appRoot.querySelector("#page-container");
+
+    function switchTab(tabId) {
+        activeTabId = tabId;
+        navTabs.innerHTML = TABS.map(t => `
+            <button class="nav-tab ${t.id === activeTabId ? "active" : ""}" data-tab="${t.id}">
+                ${t.label}
+            </button>
+        `).join("");
+
+        navTabs.querySelectorAll(".nav-tab").forEach(btn => {
+            btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+        });
+
+        const currentTab = TABS.find(t => t.id === activeTabId) || TABS[0];
+        currentTab.render(pageContainer, session);
+    }
+
+    appRoot.querySelector("#btn-logout").addEventListener("click", () => {
+        AuthStore.clearSession();
+        showToast("Đã đăng xuất khỏi hệ thống.", "info");
+        bootstrap();
+    });
+
+    switchTab(activeTabId);
+}
+
+function bootstrap() {
+    const session = AuthStore.getSession();
+    if (!session || !session.token) {
+        renderLoginPage(appRoot, (newSession) => renderMainShell(newSession));
+        return;
+    }
+    renderMainShell(session);
+}
+
+window.addEventListener("auth:expired", () => {
+    showToast("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.", "error");
+    bootstrap();
+});
+
+bootstrap();
