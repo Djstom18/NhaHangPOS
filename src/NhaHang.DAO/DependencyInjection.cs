@@ -22,6 +22,8 @@ public static class DependencyInjection
         services.AddScoped<AuditLogDao>();
         services.AddScoped<AuthDao>();
         services.AddScoped<BepDao>();
+        services.AddScoped<PosDao>();
+        services.AddScoped<DanhMucDao>();
 
         return services;
     }
