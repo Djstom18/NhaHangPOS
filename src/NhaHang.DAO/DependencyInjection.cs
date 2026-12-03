@@ -23,6 +23,9 @@ public static class DependencyInjection
         services.AddScoped<AuthDao>();
         services.AddScoped<BepDao>();
 
+        services.AddScoped<ThuNganDao>();
+        services.AddScoped<PosDao>();
+        services.AddScoped<DanhMucDao>();
         return services;
     }
 }
