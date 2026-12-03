@@ -694,8 +694,8 @@ GRANT EXECUTE ON FUNCTION fn_tinh_hoa_don(INT[], NUMERIC, NUMERIC) TO role_thung
 REVOKE ALL ON FUNCTION fn_xem_tam_tinh(INT, INT[], NUMERIC, NUMERIC) FROM PUBLIC, app_pool, role_phucvu, role_bep;
 GRANT EXECUTE ON FUNCTION fn_xem_tam_tinh(INT, INT[], NUMERIC, NUMERIC) TO role_thungan, role_quanly;
 
-REVOKE ALL ON PROCEDURE sp_thanh_toan_hoa_don(INT, INT[], NUMERIC, NUMERIC, VARCHAR, TEXT, INT) FROM PUBLIC, app_pool, role_phucvu, role_bep;
-GRANT EXECUTE ON PROCEDURE sp_thanh_toan_hoa_don(INT, INT[], NUMERIC, NUMERIC, VARCHAR, TEXT, INT) TO role_thungan, role_quanly;
+REVOKE ALL ON PROCEDURE sp_thanh_toan_hoa_don(INT, INT[], NUMERIC, NUMERIC, VARCHAR, TEXT, OUT INT) FROM PUBLIC, app_pool, role_phucvu, role_bep;
+GRANT EXECUTE ON PROCEDURE sp_thanh_toan_hoa_don(INT, INT[], NUMERIC, NUMERIC, VARCHAR, TEXT, OUT INT) TO role_thungan, role_quanly;
 
 REVOKE ALL ON PROCEDURE sp_dong_phieu_khong_thu_tien(INT, INT, TEXT, TEXT) FROM PUBLIC, app_pool, role_phucvu, role_bep;
 GRANT EXECUTE ON PROCEDURE sp_dong_phieu_khong_thu_tien(INT, INT, TEXT, TEXT) TO role_thungan, role_quanly;

@@ -6,60 +6,11 @@
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- 1. HAM TAM XAC THUC PIN QUAN LY (H2)
--- TODO: Khi merge Chot 2, giu 1 ban duy nhat trong file cua TV1
+-- 1. HAM PIN & VIEW MAN HINH BEP (DUNG CHUNG TU 00_day1 VA 02_common_functions)
+--    - fn_xac_thuc_pin_quan_ly: da dinh nghia duy nhat tai 02_common_functions.sql
+--    - vw_man_hinh_bep: da dinh nghia duy nhat tai 00_day1_roles_and_helpers.sql
+--    - sp_ghi_nhat_ky_that_bai: da dinh nghia duy nhat tai 00_day1_roles_and_helpers.sql
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION fn_xac_thuc_pin_quan_ly(
-    p_ma_nv INT,
-    p_pin   TEXT
-)
-RETURNS BOOLEAN
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-    v_pin_hash TEXT;
-BEGIN
-    IF p_ma_nv IS NULL OR p_pin IS NULL OR LENGTH(TRIM(p_pin)) = 0 THEN
-        RETURN FALSE;
-    END IF;
-
-    SELECT pin_hash
-    INTO v_pin_hash
-    FROM nhan_vien
-    WHERE ma_nv = p_ma_nv
-      AND vai_tro = 'QUAN_LY'
-      AND is_active = TRUE;
-
-    IF v_pin_hash IS NULL THEN
-        RETURN FALSE;
-    END IF;
-
-    RETURN (v_pin_hash = crypt(p_pin, v_pin_hash));
-END;
-$$;
-
--- ----------------------------------------------------------------------------
--- 2. VIEW MAN HINH BEP (KDS) - Chi loc mon can_che_bien = TRUE
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW vw_man_hinh_bep AS
-SELECT
-    ct.ma_ct,
-    ct.ma_phieu,
-    b.ten_ban,
-    m.ten_mon,
-    ct.so_luong,
-    ct.trang_thai,
-    ct.ghi_chu,
-    ct.thoi_gian_goi
-FROM chi_tiet_goi_mon ct
-JOIN phieu_goi_mon p ON p.ma_phieu = ct.ma_phieu
-JOIN ban b           ON b.ma_ban = p.ma_ban
-JOIN mon_an m        ON m.ma_mon = ct.ma_mon
-WHERE m.can_che_bien = TRUE
-  AND ct.trang_thai IN ('CHO_CHE_BIEN', 'DANG_CHE_BIEN')
-ORDER BY ct.thoi_gian_goi ASC;
 
 -- ----------------------------------------------------------------------------
 -- 3. TRIGGER 1: KHOA MAY TRANG THAI MON AN (trg_ctgm_may_trang_thai)
@@ -325,10 +276,11 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-    v_ma_phieu INT;
-    v_ct       RECORD;
-    v_ma_nv    INT;
-    v_db_role  VARCHAR(100);
+    v_ma_phieu       INT;
+    v_trang_thai_pgm VARCHAR(20);
+    v_ct             RECORD;
+    v_ma_nv          INT;
+    v_db_role        VARCHAR(100);
 BEGIN
     v_ma_nv   := NULLIF(current_setting('app.ma_nv', true), '')::INT;
     v_db_role := COALESCE(NULLIF(current_setting('app.db_role', true), ''), session_user);
@@ -354,7 +306,15 @@ BEGIN
     END IF;
 
     -- 3. Khoa theo dung thu tu H1: phieu_goi_mon -> chi_tiet_goi_mon
-    PERFORM 1 FROM phieu_goi_mon WHERE ma_phieu = v_ma_phieu FOR UPDATE;
+    SELECT trang_thai INTO v_trang_thai_pgm
+    FROM phieu_goi_mon
+    WHERE ma_phieu = v_ma_phieu
+    FOR UPDATE;
+
+    IF v_trang_thai_pgm <> 'DANG_MO' THEN
+        RAISE EXCEPTION 'Phiếu #% đã đóng (%), không thể hủy món ngoại lệ.', v_ma_phieu, v_trang_thai_pgm
+            USING ERRCODE = 'P0001';
+    END IF;
 
     SELECT ct.ma_ct, ct.trang_thai, ct.ma_hd, ct.so_luong, ct.don_gia_ban, m.ten_mon
     INTO v_ct
@@ -398,38 +358,9 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 8. SP 4: GHI NHAT KY THAT BAI (Chay o Transaction doc lap thu 2 tu BaseBus)
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE PROCEDURE sp_ghi_nhat_ky_that_bai(
-    p_bang      VARCHAR,
-    p_ma_bg     INT,
-    p_hanh_dong VARCHAR,
-    p_chi_tiet  TEXT
-)
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-    v_ma_nv   INT;
-    v_db_role VARCHAR(100);
-BEGIN
-    v_ma_nv   := NULLIF(current_setting('app.ma_nv', true), '')::INT;
-    v_db_role := COALESCE(NULLIF(current_setting('app.db_role', true), ''), current_user);
-
-    INSERT INTO nhat_ky_thao_tac (
-        bang_tac_dong, ma_ban_ghi, hanh_dong, trang_thai_ket_qua,
-        ma_nv_thuc_hien, db_user, chi_tiet
-    )
-    VALUES (
-        p_bang, p_ma_bg, p_hanh_dong, 'THAT_BAI',
-        v_ma_nv, v_db_role, p_chi_tiet
-    );
-END;
-$$;
-
--- ----------------------------------------------------------------------------
--- 9. PHAN QUYEN THUC CHAT CHO PHAN HE BEP & NGOAI LE (RBAC)
+-- 8. PHAN QUYEN THUC CHAT CHO PHAN HE BEP & NGOAI LE (RBAC)
+--    (sp_ghi_nhat_ky_that_bai giu tai 00_day1_roles_and_helpers.sql;
+--     fn_xac_thuc_pin_quan_ly giu tai 02_common_functions.sql & 04_views_roles.sql)
 -- ----------------------------------------------------------------------------
 -- Quyen toi thieu tren bang de role_bep chay SP SECURITY INVOKER (giu dung current_user = 'role_bep')
 GRANT SELECT ON ban, mon_an, phieu_goi_mon, chi_tiet_goi_mon TO role_bep;
@@ -453,11 +384,3 @@ GRANT EXECUTE ON PROCEDURE sp_bep_hoan_thanh_mon(INT) TO role_bep, role_quanly;
 REVOKE ALL ON PROCEDURE sp_huy_mon_ngoai_le(INT, INT, TEXT, VARCHAR, TEXT) FROM PUBLIC, app_pool;
 GRANT EXECUTE ON PROCEDURE sp_huy_mon_ngoai_le(INT, INT, TEXT, VARCHAR, TEXT)
     TO role_quanly, role_bep, role_phucvu, role_thungan;
-
--- SP Ghi log that bai: CHI app_pool
-REVOKE ALL ON PROCEDURE sp_ghi_nhat_ky_that_bai(VARCHAR, INT, VARCHAR, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON PROCEDURE sp_ghi_nhat_ky_that_bai(VARCHAR, INT, VARCHAR, TEXT) TO app_pool;
-
--- Ham PIN: chan PUBLIC, cap cho role_quanly (cac SP SECURITY DEFINER tu goi duoc)
-REVOKE ALL ON FUNCTION fn_xac_thuc_pin_quan_ly(INT, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION fn_xac_thuc_pin_quan_ly(INT, TEXT) TO role_quanly;
