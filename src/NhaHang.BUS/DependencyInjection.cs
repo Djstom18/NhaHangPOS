@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<AuthBus>();
         services.AddScoped<BepBus>();
 
+        services.AddScoped<ThuNganBus>();
         return services;
     }
 }

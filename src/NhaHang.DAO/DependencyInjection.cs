@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<AuthDao>();
         services.AddScoped<BepDao>();
 
+        services.AddScoped<ThuNganDao>();
         return services;
     }
 }
