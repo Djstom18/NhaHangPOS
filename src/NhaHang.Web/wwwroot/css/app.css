@@ -212,9 +212,9 @@ body {
 }
 
 .main-content {
-    max-width: 1280px;
-    margin: 24px auto;
-    padding: 0 20px;
+    max-width: 1320px;
+    margin: 18px auto;
+    padding: 0 16px;
 }
 
 .card {
@@ -270,16 +270,17 @@ body {
     margin-top: 16px;
 }
 
-/* Toast */
+/* Toast — đặt góc dưới phải để không che thanh điều hướng & nút phía trên */
 #toast-container {
     position: fixed;
-    top: 18px;
-    right: 18px;
+    bottom: 20px;
+    right: 20px;
     z-index: 9999;
     display: flex;
-    flex-direction: column;
+    flex-direction: column-reverse;
     gap: 8px;
     max-width: 380px;
+    pointer-events: none;
 }
 
 .toast {
@@ -290,6 +291,8 @@ body {
     font-weight: 500;
     box-shadow: 0 6px 16px rgba(0,0,0,0.18);
     transition: 0.3s;
+    pointer-events: auto;
+    cursor: pointer;
 }
 
 .toast-info {
@@ -306,21 +309,32 @@ body {
 
 .toast-hide {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(8px);
 }
 
 /* ==================== QUAY THU NGAN & SPLIT BILL ==================== */
 .pos-grid {
     display: grid;
-    grid-template-columns: 280px 1fr 340px;
-    gap: 16px;
+    grid-template-columns: 250px minmax(420px, 1fr) 320px;
+    gap: 14px;
     align-items: start;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1120px) {
     .pos-grid {
         grid-template-columns: 1fr;
     }
+}
+
+.checkout-validation-error {
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
 }
 
 .section-header {
@@ -929,8 +943,8 @@ body {
 
 .tv1-pos-layout {
     display: grid;
-    grid-template-columns: 300px 1fr 370px;
-    gap: 16px;
+    grid-template-columns: 270px minmax(360px, 1fr) 360px;
+    gap: 14px;
     align-items: start;
 }
 
@@ -1096,6 +1110,7 @@ body {
 
 .tv1-order-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     margin-top: 8px;
     padding-top: 8px;
@@ -1172,10 +1187,23 @@ body {
     margin-top: 8px;
 }
 
+@page {
+    size: auto;
+    margin: 10mm;
+}
+
 @media print {
+    html,
     body {
+        height: auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
         background: #fff !important;
         color: #000 !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
 
     #app,
@@ -1190,7 +1218,10 @@ body {
         inset: auto !important;
         background: transparent !important;
         padding: 0 !important;
+        margin: 0 !important;
         display: block !important;
+        height: auto !important;
+        overflow: visible !important;
     }
 
     .printable-receipt {
@@ -1200,5 +1231,35 @@ body {
         border-radius: 0 !important;
         box-shadow: none !important;
         padding: 0 !important;
+        margin: 0 !important;
+        page-break-inside: avoid;
+        break-inside: avoid;
+    }
+
+    .printable-receipt .data-table {
+        width: 100% !important;
+        font-size: 12.5px !important;
+        table-layout: auto !important;
+    }
+
+    .printable-receipt .data-table th,
+    .printable-receipt .data-table td {
+        padding: 6px 6px !important;
+        white-space: nowrap;
+        color: #000 !important;
+        border-bottom: 1px solid #cbd5e1 !important;
+    }
+
+    .printable-receipt .data-table th:first-child,
+    .printable-receipt .data-table td:first-child {
+        white-space: normal !important;
+        word-break: break-word;
+    }
+
+    .printable-receipt .summary-box {
+        background: #f8fafc !important;
+        border: 1px solid #94a3b8 !important;
+        page-break-inside: avoid;
+        break-inside: avoid;
     }
 }

@@ -1,10 +1,20 @@
-﻿import { AuthStore } from "./core/auth-store.js?v=20261204c";
-import { showToast } from "./core/api-client.js?v=20261204c";
-import { renderLoginPage } from "./pages/login.js?v=20261204c";
-import { renderGoiMonPage } from "./pages/goi-mon.js?v=20261204c";
-import { renderBepPage } from "./pages/bep.js?v=20261204c";
-import { renderThuNganPage } from "./pages/thu-ngan.js?v=20261204c";
-import { renderBaoCaoPage } from "./pages/bao-cao.js?v=20261204c";
+﻿import { AuthStore } from "./core/auth-store.js?v=20261204d";
+import { showToast } from "./core/api-client.js?v=20261204d";
+import { renderLoginPage } from "./pages/login.js?v=20261204d";
+import { renderGoiMonPage } from "./pages/goi-mon.js?v=20261204d";
+import { renderBepPage } from "./pages/bep.js?v=20261204d";
+import { renderThuNganPage } from "./pages/thu-ngan.js?v=20261204d";
+import { renderBaoCaoPage } from "./pages/bao-cao.js?v=20261204d";
+
+function escapeHtml(value) {
+    if (value === null || value === undefined) return "";
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
 
 const TABS = [
     { id: "goi-mon", label: "1. Bàn & Gọi món", render: renderGoiMonPage },
@@ -45,8 +55,8 @@ function renderMainShell(session) {
             </div>
             <nav class="nav-tabs" id="nav-tabs"></nav>
             <div class="user-info">
-                <span><strong>${session.hoTen}</strong> (ID: ${session.maNv})</span>
-                <span class="role-badge">${formatRoleLabel(session.vaiTro)}</span>
+                <span><strong>${escapeHtml(session.hoTen)}</strong> (ID: ${escapeHtml(session.maNv)})</span>
+                <span class="role-badge">${escapeHtml(formatRoleLabel(session.vaiTro))}</span>
                 <button id="btn-logout" class="btn btn-outline btn-sm">Đăng xuất</button>
             </div>
         </header>
@@ -60,6 +70,7 @@ function renderMainShell(session) {
     let currentCleanup = null;
 
     function runCurrentCleanup() {
+        document.querySelectorAll(".modal-backdrop").forEach(el => el.remove());
         if (typeof currentCleanup === "function") {
             try {
                 currentCleanup();

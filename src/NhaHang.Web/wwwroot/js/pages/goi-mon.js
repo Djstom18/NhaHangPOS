@@ -1,4 +1,4 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204d";
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return "";
@@ -11,7 +11,8 @@ function escapeHtml(value) {
 }
 
 function formatMoney(amount) {
-    return Number(amount || 0).toLocaleString("vi-VN") + " đ";
+    const num = Number(amount);
+    return (Number.isFinite(num) ? num : 0).toLocaleString("vi-VN") + " đ";
 }
 
 function formatTime(isoString) {
@@ -121,6 +122,7 @@ export function renderGoiMonPage(container, session) {
         searchMon: "",
         errorBanner: null,
         loading: false,
+        busyActions: new Set(),
         // Admin CRUD state
         adminEntity: "mon-an", // "mon-an" | "danh-muc" | "ban" | "nhan-vien"
         adminDanhMucs: [],
@@ -141,7 +143,7 @@ export function renderGoiMonPage(container, session) {
         };
     }
 
-    async function loadPosBaseData(keepSelectedBan = true) {
+    async function loadPosBaseData(keepSelectedBan = true, preserveError = false) {
         state.loading = true;
         render();
         try {
@@ -158,16 +160,16 @@ export function renderGoiMonPage(container, session) {
                 state.selectedBanId = state.bans.length > 0 ? state.bans[0].maBan : null;
             }
 
-            await loadSelectedBanPhieu();
+            await loadSelectedBanPhieu(preserveError);
         } catch (err) {
-            captureError(err);
+            if (!preserveError) captureError(err);
         } finally {
             state.loading = false;
             render();
         }
     }
 
-    async function loadSelectedBanPhieu() {
+    async function loadSelectedBanPhieu(preserveError = false) {
         const ban = state.bans.find(b => b.maBan === state.selectedBanId);
         if (!ban || !ban.maPhieuDangMo) {
             state.currentPhieu = null;
@@ -177,11 +179,11 @@ export function renderGoiMonPage(container, session) {
             state.currentPhieu = await ApiClient.get(`/api/Pos/phieu/${ban.maPhieuDangMo}`);
         } catch (err) {
             state.currentPhieu = null;
-            captureError(err);
+            if (!preserveError) captureError(err);
         }
     }
 
-    async function loadAdminData() {
+    async function loadAdminData(preserveError = false) {
         state.loading = true;
         render();
         try {
@@ -200,7 +202,7 @@ export function renderGoiMonPage(container, session) {
                 state.adminNhanViens = await ApiClient.get("/api/DanhMuc/nhan-vien");
             }
         } catch (err) {
-            captureError(err);
+            if (!preserveError) captureError(err);
         } finally {
             state.loading = false;
             render();
@@ -218,7 +220,10 @@ export function renderGoiMonPage(container, session) {
         render();
     }
 
-    async function handleMoBan(maBan) {
+    async function handleMoBan(maBan, triggerBtn = null) {
+        if (state.busyActions.has("mo-ban")) return;
+        state.busyActions.add("mo-ban");
+        if (triggerBtn) triggerBtn.disabled = true;
         clearError();
         try {
             const res = await ApiClient.post("/api/Pos/mo-ban", { maBan });
@@ -226,16 +231,25 @@ export function renderGoiMonPage(container, session) {
             await loadPosBaseData(true);
         } catch (err) {
             captureError(err);
+            await loadPosBaseData(true, true);
+        } finally {
+            state.busyActions.delete("mo-ban");
             render();
         }
     }
 
-    async function handleGoiMon(maMon, soLuong, loaiPhucVu, ghiChu) {
-        clearError();
+    async function handleGoiMon(maMon, soLuong, loaiPhucVu, ghiChu, triggerBtn = null) {
+        if (state.busyActions.has("goi-mon")) return;
         if (!state.currentPhieu) {
             showToast("Vui lòng chọn bàn đang có phiếu mở trước khi gọi món.", "error");
             return;
         }
+        state.busyActions.add("goi-mon");
+        if (triggerBtn) triggerBtn.disabled = true;
+        container.querySelectorAll(".btn-goi-them, .tv1-menu-item button[type='submit']").forEach(b => {
+            b.disabled = true;
+        });
+        clearError();
         try {
             const res = await ApiClient.post("/api/Pos/goi-mon", {
                 maPhieu: state.currentPhieu.maPhieu,
@@ -246,27 +260,36 @@ export function renderGoiMonPage(container, session) {
             });
             showToast(res.message || "Gọi món thành công.", "success");
             await loadSelectedBanPhieu();
-            render();
         } catch (err) {
             captureError(err);
+            await loadPosBaseData(true, true);
+        } finally {
+            state.busyActions.delete("goi-mon");
             render();
         }
     }
 
-    async function handleGiamSoLuong(maCt, soLuongHienTai) {
+    async function handleGiamSoLuong(maCt, soLuongHienTai, triggerBtn = null) {
+        const lockKey = `giam-${maCt}`;
+        if (state.busyActions.has(lockKey)) return;
         clearError();
         const soLuongMoi = soLuongHienTai - 1;
         if (soLuongMoi <= 0) {
             showToast("Số lượng còn 1, hãy dùng nút Hủy món nếu muốn hủy hẳn.", "info");
             return;
         }
+        state.busyActions.add(lockKey);
+        if (triggerBtn) triggerBtn.disabled = true;
         try {
             const res = await ApiClient.put(`/api/Pos/chi-tiet/${maCt}/so-luong`, { soLuongMoi });
             showToast(res.message || "Đã giảm số lượng.", "success");
             await loadSelectedBanPhieu();
-            render();
         } catch (err) {
             captureError(err);
+            // Tự động tải lại phiếu mới nhất để đồng bộ trạng thái (chống Stale UI)
+            await loadPosBaseData(true, true);
+        } finally {
+            state.busyActions.delete(lockKey);
             render();
         }
     }
@@ -305,12 +328,23 @@ export function renderGoiMonPage(container, session) {
             </div>
         `;
 
-        modalRoot.querySelector("#btn-close-modal").addEventListener("click", () => {
-            modalRoot.innerHTML = "";
+        let isSubmitting = false;
+        const btnClose = modalRoot.querySelector("#btn-close-modal");
+        const formHuy = modalRoot.querySelector("#form-huy-thuong");
+        const btnSubmit = formHuy.querySelector("button[type='submit']");
+
+        btnClose.addEventListener("click", () => {
+            if (!isSubmitting) modalRoot.innerHTML = "";
         });
 
-        modalRoot.querySelector("#form-huy-thuong").addEventListener("submit", async (e) => {
+        formHuy.addEventListener("submit", async (e) => {
             e.preventDefault();
+            if (isSubmitting) return;
+            isSubmitting = true;
+            btnSubmit.disabled = true;
+            btnClose.disabled = true;
+            btnSubmit.textContent = "Đang xử lý...";
+
             const fd = new FormData(e.target);
             clearError();
             try {
@@ -325,7 +359,8 @@ export function renderGoiMonPage(container, session) {
             } catch (err) {
                 modalRoot.innerHTML = "";
                 captureError(err);
-                render();
+                // Tự động tải lại phiếu mới nhất để cập nhật trạng thái thực từ Bếp (chống Stale UI)
+                await loadPosBaseData(true, true);
             }
         });
     }
@@ -369,12 +404,23 @@ export function renderGoiMonPage(container, session) {
             </div>
         `;
 
-        modalRoot.querySelector("#btn-close-modal").addEventListener("click", () => {
-            modalRoot.innerHTML = "";
+        let isSubmitting = false;
+        const btnClose = modalRoot.querySelector("#btn-close-modal");
+        const formChuyen = modalRoot.querySelector("#form-chuyen-ban");
+        const btnSubmit = formChuyen.querySelector("button[type='submit']");
+
+        btnClose.addEventListener("click", () => {
+            if (!isSubmitting) modalRoot.innerHTML = "";
         });
 
-        modalRoot.querySelector("#form-chuyen-ban").addEventListener("submit", async (e) => {
+        formChuyen.addEventListener("submit", async (e) => {
             e.preventDefault();
+            if (isSubmitting) return;
+            isSubmitting = true;
+            btnSubmit.disabled = true;
+            btnClose.disabled = true;
+            btnSubmit.textContent = "Đang chuyển bàn...";
+
             const maBanDich = Number(new FormData(e.target).get("maBanDich"));
             clearError();
             try {
@@ -390,7 +436,7 @@ export function renderGoiMonPage(container, session) {
             } catch (err) {
                 modalRoot.innerHTML = "";
                 captureError(err);
-                render();
+                await loadPosBaseData(true, true);
             }
         });
     }
@@ -882,17 +928,19 @@ export function renderGoiMonPage(container, session) {
                 form.addEventListener("submit", (e) => {
                     e.preventDefault();
                     const fd = new FormData(form);
+                    const submitBtn = form.querySelector("button[type='submit']");
                     handleGoiMon(
                         form.dataset.mamon,
                         fd.get("soLuong"),
                         fd.get("loaiPhucVu"),
-                        fd.get("ghiChu")
+                        fd.get("ghiChu"),
+                        submitBtn
                     );
                 });
             });
 
             container.querySelector("#btn-mo-ban")?.addEventListener("click", (e) => {
-                handleMoBan(Number(e.currentTarget.dataset.maban));
+                handleMoBan(Number(e.currentTarget.dataset.maban), e.currentTarget);
             });
 
             container.querySelector("#btn-open-chuyen-ban")?.addEventListener("click", () => {
@@ -901,13 +949,13 @@ export function renderGoiMonPage(container, session) {
 
             container.querySelectorAll(".btn-goi-them").forEach(btn => {
                 btn.addEventListener("click", () => {
-                    handleGoiMon(btn.dataset.mamon, 1, btn.dataset.loai || "TAI_BAN", null);
+                    handleGoiMon(btn.dataset.mamon, 1, btn.dataset.loai || "TAI_BAN", null, btn);
                 });
             });
 
             container.querySelectorAll(".btn-giam-sl").forEach(btn => {
                 btn.addEventListener("click", () => {
-                    handleGiamSoLuong(Number(btn.dataset.mact), Number(btn.dataset.sl));
+                    handleGiamSoLuong(Number(btn.dataset.mact), Number(btn.dataset.sl), btn);
                 });
             });
 
@@ -919,6 +967,23 @@ export function renderGoiMonPage(container, session) {
                 });
             });
         } else {
+            const runAdminAction = async (triggerBtn, actionFn) => {
+                if (state.busyActions.has("admin")) return;
+                state.busyActions.add("admin");
+                if (triggerBtn) triggerBtn.disabled = true;
+                clearError();
+                try {
+                    await actionFn();
+                    await loadAdminData();
+                } catch (err) {
+                    captureError(err);
+                    await loadAdminData(true);
+                } finally {
+                    state.busyActions.delete("admin");
+                    render();
+                }
+            };
+
             container.querySelectorAll("[data-admin-tab]").forEach(btn => {
                 btn.addEventListener("click", () => {
                     clearError();
@@ -927,42 +992,33 @@ export function renderGoiMonPage(container, session) {
                 });
             });
 
-            container.querySelector("#form-add-dm")?.addEventListener("submit", async (e) => {
+            container.querySelector("#form-add-dm")?.addEventListener("submit", (e) => {
                 e.preventDefault();
-                clearError();
                 const fd = new FormData(e.target);
-                try {
+                const btn = e.target.querySelector("button[type='submit']");
+                runAdminAction(btn, async () => {
                     await ApiClient.post("/api/DanhMuc/loai", {
                         tenDm: fd.get("tenDm"),
                         moTa: fd.get("moTa") || null
                     });
                     showToast("Thêm danh mục thành công.", "success");
-                    await loadAdminData();
-                } catch (err) {
-                    captureError(err);
-                    render();
-                }
-            });
-
-            container.querySelectorAll(".btn-del-dm").forEach(btn => {
-                btn.addEventListener("click", async () => {
-                    clearError();
-                    try {
-                        const res = await ApiClient.delete(`/api/DanhMuc/loai/${btn.dataset.id}`);
-                        showToast(res.message || "Đã ngừng kích hoạt danh mục.", "success");
-                        await loadAdminData();
-                    } catch (err) {
-                        captureError(err);
-                        render();
-                    }
                 });
             });
 
-            container.querySelector("#form-add-mon")?.addEventListener("submit", async (e) => {
+            container.querySelectorAll(".btn-del-dm").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    runAdminAction(btn, async () => {
+                        const res = await ApiClient.delete(`/api/DanhMuc/loai/${btn.dataset.id}`);
+                        showToast(res.message || "Đã ngừng kích hoạt danh mục.", "success");
+                    });
+                });
+            });
+
+            container.querySelector("#form-add-mon")?.addEventListener("submit", (e) => {
                 e.preventDefault();
-                clearError();
                 const fd = new FormData(e.target);
-                try {
+                const btn = e.target.querySelector("button[type='submit']");
+                runAdminAction(btn, async () => {
                     await ApiClient.post("/api/DanhMuc/mon-an", {
                         maDm: Number(fd.get("maDm")),
                         tenMon: fd.get("tenMon"),
@@ -972,64 +1028,46 @@ export function renderGoiMonPage(container, session) {
                         trangThai: "DANG_BAN"
                     });
                     showToast("Thêm món ăn thành công.", "success");
-                    await loadAdminData();
-                } catch (err) {
-                    captureError(err);
-                    render();
-                }
-            });
-
-            container.querySelectorAll(".btn-del-mon").forEach(btn => {
-                btn.addEventListener("click", async () => {
-                    clearError();
-                    try {
-                        const res = await ApiClient.delete(`/api/DanhMuc/mon-an/${btn.dataset.id}`);
-                        showToast(res.message || "Đã ngừng bán món.", "success");
-                        await loadAdminData();
-                    } catch (err) {
-                        captureError(err);
-                        render();
-                    }
                 });
             });
 
-            container.querySelector("#form-add-ban")?.addEventListener("submit", async (e) => {
+            container.querySelectorAll(".btn-del-mon").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    runAdminAction(btn, async () => {
+                        const res = await ApiClient.delete(`/api/DanhMuc/mon-an/${btn.dataset.id}`);
+                        showToast(res.message || "Đã ngừng bán món.", "success");
+                    });
+                });
+            });
+
+            container.querySelector("#form-add-ban")?.addEventListener("submit", (e) => {
                 e.preventDefault();
-                clearError();
                 const fd = new FormData(e.target);
-                try {
+                const btn = e.target.querySelector("button[type='submit']");
+                runAdminAction(btn, async () => {
                     await ApiClient.post("/api/DanhMuc/ban", {
                         tenBan: fd.get("tenBan"),
                         khuVuc: fd.get("khuVuc"),
                         sucChua: Number(fd.get("sucChua"))
                     });
                     showToast("Thêm bàn thành công.", "success");
-                    await loadAdminData();
-                } catch (err) {
-                    captureError(err);
-                    render();
-                }
-            });
-
-            container.querySelectorAll(".btn-del-ban").forEach(btn => {
-                btn.addEventListener("click", async () => {
-                    clearError();
-                    try {
-                        const res = await ApiClient.delete(`/api/DanhMuc/ban/${btn.dataset.id}`);
-                        showToast(res.message || "Đã khóa bàn.", "success");
-                        await loadAdminData();
-                    } catch (err) {
-                        captureError(err);
-                        render();
-                    }
                 });
             });
 
-            container.querySelector("#form-add-nv")?.addEventListener("submit", async (e) => {
+            container.querySelectorAll(".btn-del-ban").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    runAdminAction(btn, async () => {
+                        const res = await ApiClient.delete(`/api/DanhMuc/ban/${btn.dataset.id}`);
+                        showToast(res.message || "Đã khóa bàn.", "success");
+                    });
+                });
+            });
+
+            container.querySelector("#form-add-nv")?.addEventListener("submit", (e) => {
                 e.preventDefault();
-                clearError();
                 const fd = new FormData(e.target);
-                try {
+                const btn = e.target.querySelector("button[type='submit']");
+                runAdminAction(btn, async () => {
                     await ApiClient.post("/api/DanhMuc/nhan-vien", {
                         hoTen: fd.get("hoTen"),
                         taiKhoan: fd.get("taiKhoan"),
@@ -1038,24 +1076,15 @@ export function renderGoiMonPage(container, session) {
                         pin: fd.get("pin") || null
                     });
                     showToast("Thêm nhân viên thành công.", "success");
-                    await loadAdminData();
-                } catch (err) {
-                    captureError(err);
-                    render();
-                }
+                });
             });
 
             container.querySelectorAll(".btn-del-nv").forEach(btn => {
-                btn.addEventListener("click", async () => {
-                    clearError();
-                    try {
+                btn.addEventListener("click", () => {
+                    runAdminAction(btn, async () => {
                         const res = await ApiClient.delete(`/api/DanhMuc/nhan-vien/${btn.dataset.id}`);
                         showToast(res.message || "Đã khóa tài khoản nhân viên.", "success");
-                        await loadAdminData();
-                    } catch (err) {
-                        captureError(err);
-                        render();
-                    }
+                    });
                 });
             });
         }

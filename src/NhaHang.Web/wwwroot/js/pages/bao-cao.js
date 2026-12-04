@@ -1,4 +1,4 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204d";
 
 function escapeHtml(str) {
     if (str === null || str === undefined) return "";
@@ -6,7 +6,8 @@ function escapeHtml(str) {
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
 function formatVnd(amount) {

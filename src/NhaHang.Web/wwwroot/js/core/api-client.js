@@ -1,4 +1,4 @@
-﻿import { AuthStore } from "./auth-store.js?v=20261204c";
+﻿import { AuthStore } from "./auth-store.js?v=20261204d";
 
 export function showToast(message, type = "info") {
     let container = document.getElementById("toast-container");
@@ -11,9 +11,12 @@ export function showToast(message, type = "info") {
     const toast = document.createElement("div");
     toast.className = `toast toast-${type}`;
     toast.textContent = message;
+    toast.title = "Nhấn để đóng thông báo";
+    toast.addEventListener("click", () => toast.remove());
     container.appendChild(toast);
 
     setTimeout(() => {
+        if (!toast.isConnected) return;
         toast.classList.add("toast-hide");
         setTimeout(() => toast.remove(), 300);
     }, 4000);

@@ -1,5 +1,5 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
-import { openModalPinQuanLy } from "../shared/modal-pin-quan-ly.js?v=20261204c";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204d";
+import { openModalPinQuanLy } from "../shared/modal-pin-quan-ly.js?v=20261204d";
 
 function escapeHtml(str) {
     if (str === null || str === undefined) return "";
@@ -7,11 +7,13 @@ function escapeHtml(str) {
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
 function formatVnd(amount) {
-    return `${new Intl.NumberFormat("vi-VN").format(Number(amount || 0))} đ`;
+    const num = Number(amount);
+    return `${new Intl.NumberFormat("vi-VN").format(Number.isFinite(num) ? num : 0)} đ`;
 }
 
 function formatTime(isoString) {
@@ -245,9 +247,14 @@ export function renderThuNganPage(container, session) {
         tamTinh: null,
         giamGia: 0,
         thueSuat: 8,
+        giamGiaRaw: "0",
+        thueSuatRaw: "8",
+        validationError: null,
         hinhThucTt: "TIEN_MAT",
         ghiChu: "",
-        loadingTamTinh: false
+        loadingTamTinh: false,
+        isPaying: false,
+        isClosingZero: false
     };
 
     container.innerHTML = `
@@ -322,11 +329,68 @@ export function renderThuNganPage(container, session) {
         }
     }
 
+    function getSelectedSubtotal(phieu) {
+        if (!phieu) return 0;
+        return phieu.chiTietMon
+            .filter(ct => state.selectedMaCts.has(ct.maCt))
+            .reduce((sum, ct) => sum + Number(ct.thanhTienDong ?? (ct.soLuong * ct.donGiaBan) ?? 0), 0);
+    }
+
+    function validateCheckoutInputs(phieu, inpGiamGia = null, inpThueSuat = null) {
+        if (inpGiamGia?.validity?.badInput) {
+            state.validationError = "Số tiền giảm giá phải là số nguyên hợp lệ.";
+            return false;
+        }
+        if (inpThueSuat?.validity?.badInput) {
+            state.validationError = "Thuế suất VAT phải là số hợp lệ (từ 0 đến 100%).";
+            return false;
+        }
+
+        const giamStr = String(state.giamGiaRaw ?? "").trim();
+        const vatStr = String(state.thueSuatRaw ?? "").trim();
+
+        const giamNum = giamStr === "" ? 0 : Number(giamStr);
+        const vatNum = vatStr === "" ? 0 : Number(vatStr);
+
+        if (!Number.isFinite(giamNum)) {
+            state.validationError = "Số tiền giảm giá không hợp lệ.";
+            return false;
+        }
+        if (giamNum < 0) {
+            state.validationError = "Số tiền giảm giá không được âm.";
+            return false;
+        }
+        if (!Number.isInteger(giamNum)) {
+            state.validationError = "Số tiền giảm giá (VND) phải là số nguyên.";
+            return false;
+        }
+
+        const subtotal = getSelectedSubtotal(phieu);
+        if (state.selectedMaCts.size > 0 && giamNum > subtotal) {
+            state.validationError = `Giảm giá (${formatVnd(giamNum)}) không được vượt quá tổng tiền hàng (${formatVnd(subtotal)}).`;
+            return false;
+        }
+
+        if (!Number.isFinite(vatNum) || vatNum < 0 || vatNum > 100) {
+            state.validationError = "Thuế suất VAT phải nằm trong khoảng 0 đến 100%.";
+            return false;
+        }
+
+        state.giamGia = giamNum;
+        state.thueSuat = vatNum;
+        state.validationError = null;
+        return true;
+    }
+
     async function onSelectPhieu(maPhieu) {
         state.selectedMaPhieu = maPhieu;
         state.selectedMaCts.clear();
         state.tamTinh = null;
         state.giamGia = 0;
+        state.thueSuat = 8;
+        state.giamGiaRaw = "0";
+        state.thueSuatRaw = "8";
+        state.validationError = null;
         state.ghiChu = "";
         state.hoaDonCuaPhieu = [];
 
@@ -351,6 +415,12 @@ export function renderThuNganPage(container, session) {
     async function fetchTamTinh() {
         const phieu = getCurrentPhieu();
         if (!phieu) {
+            renderCheckoutPanel();
+            return;
+        }
+
+        if (!validateCheckoutInputs(phieu)) {
+            state.tamTinh = null;
             renderCheckoutPanel();
             return;
         }
@@ -386,9 +456,11 @@ export function renderThuNganPage(container, session) {
                 },
                 { silentError: true }
             );
+            state.validationError = null;
         } catch (err) {
             state.tamTinh = null;
-            showToast(err.message || "Không tính được tạm tính.", "error");
+            state.validationError = err.message || "Không tính được tạm tính.";
+            showToast(state.validationError, "error");
         } finally {
             state.loadingTamTinh = false;
             renderCheckoutPanel();
@@ -571,6 +643,8 @@ export function renderThuNganPage(container, session) {
 
         const tt = state.tamTinh;
         const selectedCount = state.selectedMaCts.size;
+        const hasValidationErr = Boolean(state.validationError);
+        const disablePay = selectedCount === 0 || hasValidationErr || state.isPaying;
 
         checkoutBox.innerHTML = `
             <div class="form-stack">
@@ -582,29 +656,33 @@ export function renderThuNganPage(container, session) {
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                     <div class="form-group">
                         <label for="inp-giam-gia">Giảm giá (VND)</label>
-                        <input id="inp-giam-gia" type="number" min="0" step="1000" value="${state.giamGia}" />
+                        <input id="inp-giam-gia" type="number" min="0" step="1000" value="${escapeHtml(state.giamGiaRaw)}" />
                     </div>
                     <div class="form-group">
                         <label for="inp-thue-suat">Thuế VAT (%)</label>
-                        <input id="inp-thue-suat" type="number" min="0" max="100" step="0.5" value="${state.thueSuat}" />
+                        <input id="inp-thue-suat" type="number" min="0" max="100" step="0.5" value="${escapeHtml(state.thueSuatRaw)}" />
                     </div>
                 </div>
 
-                <button type="button" id="btn-calc-tam-tinh" class="btn btn-outline btn-sm" ${selectedCount === 0 ? "disabled" : ""}>
+                <div id="checkout-validation-error" class="checkout-validation-error" style="display:${hasValidationErr ? "block" : "none"};" role="alert">
+                    ${escapeHtml(state.validationError || "")}
+                </div>
+
+                <button type="button" id="btn-calc-tam-tinh" class="btn btn-outline btn-sm" ${disablePay ? "disabled" : ""}>
                     Xem & In phiếu tạm tính
                 </button>
 
                 <div class="summary-box">
                     <div class="summary-row">
                         <span>Tổng tiền hàng:</span>
-                        <strong>${tt ? formatVnd(tt.tongTienHang) : "0 đ"}</strong>
+                        <strong>${tt ? formatVnd(tt.tongTienHang) : formatVnd(getSelectedSubtotal(phieu))}</strong>
                     </div>
                     <div class="summary-row">
                         <span>Giảm giá hóa đơn:</span>
                         <span>- ${tt ? formatVnd(tt.giamGia) : "0 đ"}</span>
                     </div>
                     <div class="summary-row">
-                        <span>Thuế VAT (${tt ? tt.thueSuat : state.thueSuat}%):</span>
+                        <span>Thuế VAT (${tt ? tt.thueSuat : (Number.isFinite(state.thueSuat) ? state.thueSuat : 0)}%):</span>
                         <span>+ ${tt ? formatVnd(tt.thueVat) : "0 đ"}</span>
                     </div>
                     <div class="summary-row total">
@@ -627,13 +705,13 @@ export function renderThuNganPage(container, session) {
                     <input id="inp-hd-ghichu" type="text" placeholder="VD: Hóa đơn tiếp khách công ty..." value="${escapeHtml(state.ghiChu)}" />
                 </div>
 
-                <button type="button" id="btn-thanh-toan" class="btn btn-primary btn-block" ${selectedCount === 0 ? "disabled" : ""}>
+                <button type="button" id="btn-thanh-toan" class="btn btn-primary btn-block" ${disablePay ? "disabled" : ""}>
                     Thanh toán & Xuất hóa đơn (${selectedCount} dòng)
                 </button>
 
                 <hr style="border:none;border-top:1px dashed #cbd5e1;margin:4px 0;" />
 
-                <button type="button" id="btn-dong-phieu-0d" class="btn btn-danger btn-block">
+                <button type="button" id="btn-dong-phieu-0d" class="btn btn-danger btn-block" ${state.isClosingZero ? "disabled" : ""}>
                     Đóng phiếu 0đ (Cần PIN Quản lý)
                 </button>
             </div>
@@ -641,19 +719,37 @@ export function renderThuNganPage(container, session) {
 
         const inpGiamGia = checkoutBox.querySelector("#inp-giam-gia");
         const inpThueSuat = checkoutBox.querySelector("#inp-thue-suat");
+        const valErrBox = checkoutBox.querySelector("#checkout-validation-error");
+        const btnTamTinh = checkoutBox.querySelector("#btn-calc-tam-tinh");
+        const btnThanhToan = checkoutBox.querySelector("#btn-thanh-toan");
 
-        const syncInputs = () => {
-            state.giamGia = Math.max(0, Number(inpGiamGia.value || 0));
-            state.thueSuat = Math.min(100, Math.max(0, Number(inpThueSuat.value || 0)));
+        const updateLiveValidationUI = () => {
+            state.giamGiaRaw = inpGiamGia.value;
+            state.thueSuatRaw = inpThueSuat.value;
+            const ok = validateCheckoutInputs(phieu, inpGiamGia, inpThueSuat);
+            valErrBox.textContent = state.validationError || "";
+            valErrBox.style.display = ok ? "none" : "block";
+            const blocked = !ok || state.selectedMaCts.size === 0 || state.isPaying;
+            btnTamTinh.disabled = blocked;
+            btnThanhToan.disabled = blocked;
+            return ok;
         };
 
         async function executeThanhToan() {
-            syncInputs();
+            if (state.isPaying) return false;
+            if (!updateLiveValidationUI()) {
+                showToast(state.validationError || "Dữ liệu giảm giá / VAT không hợp lệ.", "error");
+                return false;
+            }
             const mangMaCt = [...state.selectedMaCts];
             if (mangMaCt.length === 0) {
                 showToast("Vui lòng chọn ít nhất 1 dòng món đã lên bàn.", "error");
                 return false;
             }
+
+            state.isPaying = true;
+            btnThanhToan.disabled = true;
+            btnTamTinh.disabled = true;
 
             try {
                 const res = await ApiClient.post("/api/ThuNgan/thanh-toan", {
@@ -672,18 +768,42 @@ export function renderThuNganPage(container, session) {
                 await loadPhieuDangMo(true);
                 return true;
             } catch {
-                // Lỗi từ hệ thống đã được ApiClient hiển thị qua Toast
+                // Nếu dòng món đã bị phiên khác thanh toán trước (Stale UI / 23505), đóng modal tạm tính và tải lại phiếu mới nhất
+                document.querySelectorAll(".printable-receipt-backdrop").forEach(el => el.remove());
+                await loadPhieuDangMo(true);
                 return false;
+            } finally {
+                state.isPaying = false;
+                if (checkoutBox.isConnected) {
+                    renderCheckoutPanel();
+                }
             }
         }
 
+        inpGiamGia.addEventListener("input", updateLiveValidationUI);
+        inpThueSuat.addEventListener("input", updateLiveValidationUI);
+
         inpGiamGia.addEventListener("change", async () => {
-            syncInputs();
+            if (!updateLiveValidationUI()) {
+                state.tamTinh = null;
+                showToast(state.validationError, "error");
+                return;
+            }
+            if (String(state.giamGiaRaw).trim() === "") {
+                state.giamGiaRaw = "0";
+            }
             await fetchTamTinh();
         });
 
         inpThueSuat.addEventListener("change", async () => {
-            syncInputs();
+            if (!updateLiveValidationUI()) {
+                state.tamTinh = null;
+                showToast(state.validationError, "error");
+                return;
+            }
+            if (String(state.thueSuatRaw).trim() === "") {
+                state.thueSuatRaw = "0";
+            }
             await fetchTamTinh();
         });
 
@@ -695,15 +815,19 @@ export function renderThuNganPage(container, session) {
             state.ghiChu = e.target.value;
         });
 
-        checkoutBox.querySelector("#btn-calc-tam-tinh").addEventListener("click", async () => {
-            syncInputs();
+        btnTamTinh.addEventListener("click", async () => {
+            if (state.isPaying) return;
+            if (!updateLiveValidationUI()) {
+                showToast(state.validationError || "Dữ liệu giảm giá / VAT không hợp lệ.", "error");
+                return;
+            }
             const mangMaCt = [...state.selectedMaCts];
             if (mangMaCt.length === 0) {
                 showToast("Vui lòng chọn ít nhất 1 dòng món để xem phiếu tạm tính.", "error");
                 return;
             }
             await fetchTamTinh();
-            if (state.tamTinh) {
+            if (state.tamTinh && !state.validationError) {
                 const selectedItems = phieu.chiTietMon.filter(ct => state.selectedMaCts.has(ct.maCt));
                 openTamTinhModal({
                     phieu,
@@ -717,45 +841,45 @@ export function renderThuNganPage(container, session) {
             }
         });
 
-        checkoutBox.querySelector("#btn-thanh-toan").addEventListener("click", async (e) => {
-            const btn = e.currentTarget;
-            btn.disabled = true;
-            btn.textContent = "Đang xuất hóa đơn...";
-            try {
-                await executeThanhToan();
-            } finally {
-                if (btn.isConnected) {
-                    btn.disabled = false;
-                    renderCheckoutPanel();
-                }
-            }
+        btnThanhToan.addEventListener("click", async () => {
+            if (state.isPaying) return;
+            btnThanhToan.textContent = "Đang xuất hóa đơn...";
+            await executeThanhToan();
         });
 
         checkoutBox.querySelector("#btn-dong-phieu-0d").addEventListener("click", async () => {
-            const pinResult = await openModalPinQuanLy({
-                title: `Đóng phiếu #${phieu.maPhieu} không thu tiền (0đ)`,
-                description: "Chỉ đóng được khi 100% món trên phiếu đã hủy. Nhập PIN Quản lý và BẮT BUỘC nhập lý do vào ô Ghi chú.",
-                requireLyDo: false
-            });
-
-            if (!pinResult) return;
-            if (!pinResult.ghiChu) {
-                showToast("Vui lòng nhập lý do đóng phiếu 0đ vào ô Ghi chú.", "error");
-                return;
-            }
-
+            if (state.isClosingZero || state.isPaying) return;
+            state.isClosingZero = true;
             try {
-                const res = await ApiClient.post("/api/ThuNgan/dong-phieu-0d", {
-                    maPhieu: phieu.maPhieu,
-                    maNvDuyet: pinResult.maNvDuyet,
-                    pin: pinResult.pin,
-                    lyDo: pinResult.ghiChu
+                const result = await openModalPinQuanLy({
+                    title: `Đóng phiếu #${phieu.maPhieu} không thu tiền (0đ)`,
+                    description: "Chỉ đóng được khi 100% món trên phiếu đã hủy. Nhập PIN Quản lý và BẮT BUỘC nhập lý do vào ô Ghi chú.",
+                    requireLyDo: false,
+                    requireGhiChu: true,
+                    submitLabel: "Xác nhận đóng phiếu 0đ",
+                    onSubmit: async (payload) => {
+                        return await ApiClient.post(
+                            "/api/ThuNgan/dong-phieu-0d",
+                            {
+                                maPhieu: phieu.maPhieu,
+                                maNvDuyet: payload.maNvDuyet,
+                                pin: payload.pin,
+                                lyDo: payload.ghiChu
+                            },
+                            { silentError: true }
+                        );
+                    }
                 });
 
-                showToast(res.message || "Đã đóng phiếu không thu tiền.", "success");
-                await loadPhieuDangMo(false);
-            } catch {
-                // Lỗi sai PIN hoặc phiếu còn món chưa hủy sẽ hiện Toast từ Backend
+                if (result?.response) {
+                    showToast(result.response.message || "Đã đóng phiếu không thu tiền.", "success");
+                    await loadPhieuDangMo(false);
+                }
+            } finally {
+                state.isClosingZero = false;
+                if (checkoutBox.isConnected) {
+                    renderCheckoutPanel();
+                }
             }
         });
     }

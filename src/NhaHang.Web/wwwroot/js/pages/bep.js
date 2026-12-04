@@ -1,5 +1,5 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
-import { openModalPinQuanLy } from "../shared/modal-pin-quan-ly.js?v=20261204c";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204d";
+import { openModalPinQuanLy } from "../shared/modal-pin-quan-ly.js?v=20261204d";
 
 const AUTO_REFRESH_MS = 7000;
 
@@ -421,7 +421,7 @@ export function renderBepPage(container, session) {
         });
     }
 
-    async function loadManHinhBep({ isAuto = false } = {}) {
+    async function loadManHinhBep({ isAuto = false, preserveError = false } = {}) {
         if (!isAlive()) return;
         if (isAuto && isLoading) return;
 
@@ -446,7 +446,9 @@ export function renderBepPage(container, session) {
                 ? [...data].sort((a, b) => new Date(a.thoiGianGoi) - new Date(b.thoiGianGoi))
                 : [];
             lastUpdatedAt = new Date();
-            activeError = null;
+            if (!preserveError) {
+                activeError = null;
+            }
             autoRefreshPausedReason = null;
             hasLoadedOnce = true;
             isLoading = false;
@@ -509,6 +511,7 @@ export function renderBepPage(container, session) {
                 message: err.message || "Không thể nhận nấu món."
             };
             renderErrorBanner();
+            await loadManHinhBep({ isAuto: false, preserveError: true });
         } finally {
             busyMaCt.delete(item.maCt);
             if (isAlive()) renderList();
@@ -535,6 +538,7 @@ export function renderBepPage(container, session) {
                 message: err.message || "Không thể đánh dấu hoàn thành món."
             };
             renderErrorBanner();
+            await loadManHinhBep({ isAuto: false, preserveError: true });
         } finally {
             busyMaCt.delete(item.maCt);
             if (isAlive()) renderList();
@@ -629,6 +633,7 @@ export function renderBepPage(container, session) {
 
     return function cleanupBepPage() {
         isDisposed = true;
+        latestRequestId++;
         stopAutoRefreshTimer();
     };
 }

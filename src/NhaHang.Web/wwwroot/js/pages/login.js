@@ -1,5 +1,15 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
-import { AuthStore } from "../core/auth-store.js?v=20261204c";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204d";
+import { AuthStore } from "../core/auth-store.js?v=20261204d";
+
+function escapeHtml(value) {
+    if (value === null || value === undefined) return "";
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
 
 const SAMPLE_ACCOUNTS = [
     { taiKhoan: "pv_an", hoTen: "Nguyễn Văn An", vaiTro: "PHUC_VU", label: "Phục vụ (pv_an)" },
@@ -20,7 +30,7 @@ export function renderLoginPage(container, onLoginSuccess) {
                 <form id="login-form" class="form-stack">
                     <div class="form-group">
                         <label for="api-url">Địa chỉ Backend API</label>
-                        <input id="api-url" type="text" value="${AuthStore.getApiBaseUrl()}" required />
+                        <input id="api-url" type="text" value="${escapeHtml(AuthStore.getApiBaseUrl())}" required />
                     </div>
 
                     <div class="form-group">
