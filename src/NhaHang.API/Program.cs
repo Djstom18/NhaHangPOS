@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using NhaHang.API.Middleware;
@@ -118,8 +119,27 @@ if (enableSwagger)
     app.UseSwaggerUI();
 }
 
-app.UseDefaultFiles();
-app.UseStaticFiles();
+var webRootPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+if (!Directory.Exists(webRootPath))
+{
+    var baseDirWwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+    if (Directory.Exists(baseDirWwwroot))
+    {
+        webRootPath = baseDirWwwroot;
+    }
+}
+
+if (Directory.Exists(webRootPath))
+{
+    var staticFileProvider = new PhysicalFileProvider(webRootPath);
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = staticFileProvider });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = staticFileProvider });
+}
+else
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
 
 app.UseCors("DefaultCors");
 

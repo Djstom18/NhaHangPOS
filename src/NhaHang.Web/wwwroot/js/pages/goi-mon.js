@@ -370,16 +370,21 @@ export function renderGoiMonPage(container, session) {
                         `).join("")}
                     </div>
                     <div class="tv1-table-grid">
-                        ${filteredBans.map(b => {
-            const isOccupied = b.trangThai !== "TRONG";
+                        ${filteredBans.length === 0
+                ? `<p style="color:var(--muted);font-size:13.5px;">Không có bàn nào trong khu vực đã chọn.</p>`
+                : filteredBans.map(b => {
+            const isMaintenance = b.trangThai === "BAO_TRI";
+            const isOccupied = b.trangThai === "CO_KHACH";
             const isSelected = b.maBan === state.selectedBanId;
+            const statusClass = isMaintenance ? "badge-cancel" : (isOccupied ? "badge-cooking" : "badge-ready");
+            const statusText = isMaintenance ? "Bảo trì" : (isOccupied ? "Có khách" : "Trống");
             return `
-                                <div class="tv1-table-card ${isOccupied ? "occupied" : "empty"} ${isSelected ? "selected" : ""}"
+                                <div class="tv1-table-card ${isOccupied || isMaintenance ? "occupied" : "empty"} ${isSelected ? "selected" : ""}"
                                      data-maban="${b.maBan}">
                                     <div class="tv1-table-top">
                                         <strong>${escapeHtml(b.tenBan)}</strong>
-                                        <span class="badge ${isOccupied ? "badge-cooking" : "badge-ready"}">
-                                            ${isOccupied ? "Có khách" : "Trống"}
+                                        <span class="badge ${statusClass}">
+                                            ${statusText}
                                         </span>
                                     </div>
                                     <div class="tv1-table-meta">
@@ -388,7 +393,7 @@ export function renderGoiMonPage(container, session) {
                                     <div class="tv1-table-meta">
                                         ${b.maPhieuDangMo
                     ? `Phiếu <strong>#${b.maPhieuDangMo}</strong> (${formatTime(b.thoiGianMo)})`
-                    : "Sẵn sàng đón khách"}
+                    : (isMaintenance ? "Đang bảo trì" : "Sẵn sàng đón khách")}
                                     </div>
                                 </div>
                             `;
@@ -471,7 +476,7 @@ export function renderGoiMonPage(container, session) {
                     ${selectedBan && !phieu ? `
                         <div class="placeholder-box" style="padding:20px;">
                             <p style="margin-bottom:12px;">
-                                <strong>${escapeHtml(selectedBan.tenBan)}</strong> (${escapeHtml(selectedBan.khuVuc)}) đang trống.
+                                <strong>${escapeHtml(selectedBan.tenBan)}</strong> (${escapeHtml(selectedBan.khuVuc)}) ${selectedBan.trangThai === "BAO_TRI" ? "đang bảo trì." : "đang trống."}
                             </p>
                             <button class="btn btn-primary btn-block" id="btn-mo-ban" data-maban="${selectedBan.maBan}">
                                 Mở bàn & Tạo phiếu gọi món

@@ -72,6 +72,8 @@ export function renderBepPage(container, session) {
     let selectedFilter = "";
     let items = [];
     let isLoading = false;
+    let hasLoadedOnce = false;
+    let latestRequestId = 0;
     let isModalOpen = false;
     let isDisposed = false;
     let autoRefreshEnabled = true;
@@ -282,7 +284,7 @@ export function renderBepPage(container, session) {
         if (!isAlive()) return;
         renderStats();
 
-        if (isLoading && items.length === 0 && !activeError) {
+        if (!hasLoadedOnce && isLoading && !activeError) {
             listContainerEl.innerHTML = `
                 <div class="card kds-empty-box">
                     <p>Đang tải danh sách món chờ chế biến từ PostgreSQL (<code>vw_man_hinh_bep</code>)...</p>
@@ -292,9 +294,16 @@ export function renderBepPage(container, session) {
         }
 
         if (items.length === 0) {
-            const emptyHint = activeError
-                ? "Không thể tải danh sách món do lỗi phân quyền hoặc kết nối (xem chi tiết ở khung báo lỗi phía trên)."
-                : "Hiện không có món cần chế biến nào khớp bộ lọc đang chọn.";
+            let emptyHint;
+            if (activeError) {
+                emptyHint = "Không thể tải danh sách món do lỗi phân quyền hoặc kết nối (xem chi tiết ở khung báo lỗi phía trên).";
+            } else if (selectedFilter === "CHO_CHE_BIEN") {
+                emptyHint = "Hiện chưa có món nào đang chờ chế biến (CHO_CHE_BIEN).";
+            } else if (selectedFilter === "DANG_CHE_BIEN") {
+                emptyHint = "Hiện chưa có món nào đang chế biến (DANG_CHE_BIEN).";
+            } else {
+                emptyHint = "Hiện chưa có món nào đang chờ hoặc đang chế biến.";
+            }
 
             listContainerEl.innerHTML = `
                 <div class="card kds-empty-box">
@@ -406,11 +415,17 @@ export function renderBepPage(container, session) {
     }
 
     async function loadManHinhBep({ isAuto = false } = {}) {
-        if (!isAlive() || isLoading) return;
+        if (!isAlive()) return;
+        if (isAuto && isLoading) return;
+
+        const reqId = ++latestRequestId;
         isLoading = true;
         btnRefresh.disabled = true;
         if (!isAuto) {
             btnRefresh.textContent = "Đang tải...";
+        }
+        if (!hasLoadedOnce) {
+            renderList();
         }
 
         try {
@@ -418,7 +433,7 @@ export function renderBepPage(container, session) {
                 ? `?trangThai=${encodeURIComponent(selectedFilter)}`
                 : "";
             const data = await ApiClient.get(`/api/bep/man-hinh-bep${query}`);
-            if (!isAlive()) return;
+            if (!isAlive() || reqId !== latestRequestId) return;
 
             items = Array.isArray(data)
                 ? [...data].sort((a, b) => new Date(a.thoiGianGoi) - new Date(b.thoiGianGoi))
@@ -426,12 +441,14 @@ export function renderBepPage(container, session) {
             lastUpdatedAt = new Date();
             activeError = null;
             autoRefreshPausedReason = null;
+            hasLoadedOnce = true;
+            isLoading = false;
 
             renderErrorBanner();
             renderList();
             updateAutoStatusUI();
         } catch (err) {
-            if (!isAlive()) return;
+            if (!isAlive() || reqId !== latestRequestId) return;
             activeError = {
                 statusCode: err.statusCode || 0,
                 sqlState: err.sqlState || null,
@@ -448,14 +465,19 @@ export function renderBepPage(container, session) {
                 stopAutoRefreshTimer();
             }
 
+            hasLoadedOnce = true;
+            isLoading = false;
+
             renderErrorBanner();
             renderList();
             updateAutoStatusUI();
         } finally {
-            isLoading = false;
-            if (isAlive()) {
-                btnRefresh.disabled = false;
-                btnRefresh.textContent = "Làm mới ngay";
+            if (reqId === latestRequestId) {
+                isLoading = false;
+                if (isAlive()) {
+                    btnRefresh.disabled = false;
+                    btnRefresh.textContent = "Làm mới ngay";
+                }
             }
         }
     }

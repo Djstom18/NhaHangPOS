@@ -17,12 +17,18 @@
     <ProjectReference Include="..\NhaHang.BUS\NhaHang.BUS.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Content Include="..\NhaHang.Web\wwwroot\**\*">
-      <Link>wwwroot\%(RecursiveDir)%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-  </ItemGroup>
+  <Target Name="CopyWebWwwrootToOutput" AfterTargets="Build">
+    <ItemGroup>
+      <_WebWwwrootFiles Include="..\NhaHang.Web\wwwroot\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WebWwwrootFiles)" DestinationFiles="@(_WebWwwrootFiles->'$(OutDir)wwwroot\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyWebWwwrootToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_WebWwwrootPublishFiles Include="..\NhaHang.Web\wwwroot\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WebWwwrootPublishFiles)" DestinationFiles="@(_WebWwwrootPublishFiles->'$(PublishDir)wwwroot\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>
