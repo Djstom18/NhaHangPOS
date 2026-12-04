@@ -57,3 +57,5 @@ desktop.ini
 *.docx
 spec_extracted.txt
 database/seed_temp_*.sql
+
+GEMINI.md

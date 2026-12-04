@@ -6,17 +6,17 @@
 
 | Hạng mục | Nội dung |
 | :--- | :--- |
-| **Tên môn học** | `<Điền tên môn học>` |
-| **Giảng viên hướng dẫn** | `<Điền tên giảng viên>` |
-| **Lớp / Học kỳ** | `<Điền lớp / học kỳ>` |
+| **Tên môn học** | `Lập trình cơ sở dữ liệu` |
+| **Giảng viên hướng dẫn** | `<TS. Huỳnh Hữu Nghĩa>` |
+| **Lớp** | `<DH24SE01C>` |
 
 **Danh sách thành viên nhóm:**
 
-| STT | Họ và tên | MSSV | Vai trò |
-| :-: | :--- | :--- | :--- |
-| 1 | `<Họ và tên TV1>` | `<MSSV>` | `<Vai trò / Phân hệ>` |
-| 2 | `<Họ và tên TV2>` | `<MSSV>` | `<Vai trò / Phân hệ>` |
-| 3 | `<Họ và tên TV3>` | `<MSSV>` | `<Vai trò / Phân hệ>` |
+| STT | Họ và tên | MSSV |
+| :-: | :--- | :--- |
+| 1 | `<Nguyễn Nhất Tân>` | `<2451010039>` |
+| 2 | `<Hoàng Dương Việt Anh>` | `<2451010004>` |
+| 3 | `<Nguyễn Thiện Bình>` | `<2451012013>` |
 
 ## 2. Bản Demo trực tuyến
 
