@@ -7,16 +7,16 @@
 | Hạng mục | Nội dung |
 | :--- | :--- |
 | **Tên môn học** | `Lập trình cơ sở dữ liệu` |
-| **Giảng viên hướng dẫn** | `<TS. Huỳnh Hữu Nghĩa>` |
-| **Lớp** | `<DH24SE01C>` |
+| **Giảng viên hướng dẫn** | `TS. Huỳnh Hữu Nghĩa` |
+| **Lớp** | `DH24SE01C` |
 
 **Danh sách thành viên nhóm:**
 
 | STT | Họ và tên | MSSV |
 | :-: | :--- | :--- |
-| 1 | `<Nguyễn Nhất Tân>` | `<2451010039>` |
-| 2 | `<Hoàng Dương Việt Anh>` | `<2451010004>` |
-| 3 | `<Nguyễn Thiện Bình>` | `<2451012013>` |
+| 1 | `Nguyễn Nhất Tân` | `2451010039` |
+| 2 | `Hoàng Dương Việt Anh` | `2451010004` |
+| 3 | `Nguyễn Thiện Bình` | `2451012013` |
 
 ## 2. Bản Demo trực tuyến
 
