@@ -1,6 +1,0 @@
-@NhaHang.API_HostAddress = http://localhost:5189
-
-GET {{NhaHang.API_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###
