@@ -36,8 +36,17 @@ TestResults/
 
 ## ASP.NET Core / Environment secrets
 appsettings.*.local.json
+appsettings.Production.json
+.env
+.env.*
+*.secret
 *.pfx
 *.key
+
+## Publish & Cloud Deploy Artifacts
+publish/
+*.publish.zip
+deploy*.zip
 
 ## OS / Temp files
 .DS_Store
@@ -47,3 +56,4 @@ desktop.ini
 *.bak
 *.docx
 spec_extracted.txt
+database/seed_temp_*.sql

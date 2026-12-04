@@ -1,10 +1,39 @@
 const SESSION_KEY = "nhahang_pos_session";
 const API_URL_KEY = "nhahang_pos_api_url";
-const DEFAULT_API_URL = "http://localhost:5189";
+const LOCAL_DEFAULT_API_URL = "http://localhost:5189";
+
+function isLocalHostname(hostname) {
+    return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
+function getDefaultApiBaseUrl() {
+    const { protocol, hostname, origin, port } = window.location;
+    if (protocol === "http:" || protocol === "https:") {
+        if (!isLocalHostname(hostname) || port === "5189") {
+            return origin;
+        }
+    }
+    return LOCAL_DEFAULT_API_URL;
+}
 
 export const AuthStore = {
     getApiBaseUrl() {
-        return (localStorage.getItem(API_URL_KEY) || DEFAULT_API_URL).replace(/\/+$/, "");
+        const fallback = getDefaultApiBaseUrl().replace(/\/+$/, "");
+        const saved = localStorage.getItem(API_URL_KEY);
+        if (!saved || !saved.trim()) {
+            return fallback;
+        }
+
+        const normalized = saved.trim().replace(/\/+$/, "");
+        const onLocalHost = isLocalHostname(window.location.hostname);
+        const pointsToLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized);
+        const isMixedContent = window.location.protocol === "https:" && normalized.startsWith("http://");
+
+        if ((!onLocalHost && pointsToLocal) || isMixedContent) {
+            return fallback;
+        }
+
+        return normalized;
     },
 
     setApiBaseUrl(url) {
