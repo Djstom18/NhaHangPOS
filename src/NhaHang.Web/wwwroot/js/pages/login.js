@@ -1,5 +1,5 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js";
-import { AuthStore } from "../core/auth-store.js";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
+import { AuthStore } from "../core/auth-store.js?v=20261204c";
 
 const SAMPLE_ACCOUNTS = [
     { taiKhoan: "pv_an", hoTen: "Nguyễn Văn An", vaiTro: "PHUC_VU", label: "Phục vụ (pv_an)" },

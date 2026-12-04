@@ -1,12 +1,12 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js";
-import { openModalPinQuanLy } from "../shared/modal-pin-quan-ly.js";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
+import { openModalPinQuanLy } from "../shared/modal-pin-quan-ly.js?v=20261204c";
 
 const AUTO_REFRESH_MS = 7000;
 
 const FILTERS = [
     { value: "", label: "Tất cả" },
-    { value: "CHO_CHE_BIEN", label: "Chờ chế biến (CHO_CHE_BIEN)" },
-    { value: "DANG_CHE_BIEN", label: "Đang chế biến (DANG_CHE_BIEN)" }
+    { value: "CHO_CHE_BIEN", label: "Chờ chế biến" },
+    { value: "DANG_CHE_BIEN", label: "Đang chế biến" }
 ];
 
 function escapeHtml(value) {
@@ -49,13 +49,21 @@ function formatWaitingInfo(isoString) {
 }
 
 function renderStatusBadge(trangThai) {
-    if (trangThai === "CHO_CHE_BIEN") {
-        return `<span class="badge kds-badge-waiting">CHO_CHE_BIEN · Chờ nấu</span>`;
+    switch (trangThai) {
+        case "CHO_CHE_BIEN":
+            return `<span class="badge kds-badge-waiting">Chờ chế biến</span>`;
+        case "DANG_CHE_BIEN":
+            return `<span class="badge kds-badge-cooking">Đang chế biến</span>`;
+        case "DA_LEN_MON":
+            return `<span class="badge badge-ready">Đã lên món</span>`;
+        case "DA_HUY":
+        case "HUY_THUONG":
+            return `<span class="badge badge-cancel">Đã hủy</span>`;
+        case "HUY_HAO_HUT":
+            return `<span class="badge badge-cancel">Hủy hao hụt</span>`;
+        default:
+            return `<span class="badge">${escapeHtml(trangThai)}</span>`;
     }
-    if (trangThai === "DANG_CHE_BIEN") {
-        return `<span class="badge kds-badge-cooking">DANG_CHE_BIEN · Đang nấu</span>`;
-    }
-    return `<span class="badge">${escapeHtml(trangThai)}</span>`;
 }
 
 function renderLoaiPhucVuBadge(loaiPhucVu) {
@@ -88,16 +96,15 @@ export function renderBepPage(container, session) {
             <div class="card kds-toolbar-card">
                 <div class="kds-header-row">
                     <div>
-                        <h2 class="kds-title">Màn hình Bếp (KDS) — Điều phối chế biến FIFO</h2>
+                        <h2 class="kds-title">Màn hình Bếp (KDS) — Danh sách chế biến</h2>
                         <p class="kds-subtitle">
-                            Tài khoản hiện tại: <strong>${escapeHtml(session.hoTen)}</strong>
-                            (<code>${escapeHtml(session.vaiTro)}</code> / <code>${escapeHtml(session.dbRole || "")}</code>)
-                            · Chỉ hiển thị món cần chế biến theo thứ tự gọi sớm nhất trước.
+                            Nhân viên bếp: <strong>${escapeHtml(session.hoTen)}</strong>
+                            · Hiển thị các món cần chế biến theo thứ tự gọi sớm nhất trước.
                         </p>
                     </div>
                     <div class="kds-header-actions">
                         <button type="button" id="btn-bep-whoami" class="btn btn-outline btn-sm">
-                            Kiểm tra Role DB
+                            Trạng thái phiên
                         </button>
                         <button type="button" id="btn-bep-refresh" class="btn btn-primary btn-sm">
                             Làm mới ngay
@@ -122,7 +129,7 @@ export function renderBepPage(container, session) {
 
             <div id="bep-whoami-panel" class="card kds-whoami-panel" style="display:none;">
                 <div class="section-header" style="margin-bottom:8px;padding-bottom:8px;">
-                    <h3>Kết quả kiểm tra phiên PostgreSQL (/api/bep/whoami)</h3>
+                    <h3>Thông tin phiên làm việc hiện tại</h3>
                     <button type="button" id="btn-close-whoami" class="btn btn-outline btn-sm">Ẩn</button>
                 </div>
                 <pre id="bep-whoami-out" class="kds-code-box"></pre>
@@ -219,7 +226,7 @@ export function renderBepPage(container, session) {
         errorBannerEl.innerHTML = `
             <div class="kds-err-content">
                 <div class="kds-err-badges">
-                    <strong>Lỗi từ Backend / PostgreSQL</strong>
+                    <strong>Không thể thực hiện thao tác</strong>
                     ${httpBadge}
                     ${sqlBadge}
                 </div>
@@ -287,7 +294,7 @@ export function renderBepPage(container, session) {
         if (!hasLoadedOnce && isLoading && !activeError) {
             listContainerEl.innerHTML = `
                 <div class="card kds-empty-box">
-                    <p>Đang tải danh sách món chờ chế biến từ PostgreSQL (<code>vw_man_hinh_bep</code>)...</p>
+                    <p>Đang tải danh sách món chờ chế biến...</p>
                 </div>
             `;
             return;
@@ -298,9 +305,9 @@ export function renderBepPage(container, session) {
             if (activeError) {
                 emptyHint = "Không thể tải danh sách món do lỗi phân quyền hoặc kết nối (xem chi tiết ở khung báo lỗi phía trên).";
             } else if (selectedFilter === "CHO_CHE_BIEN") {
-                emptyHint = "Hiện chưa có món nào đang chờ chế biến (CHO_CHE_BIEN).";
+                emptyHint = "Hiện chưa có món nào đang chờ chế biến.";
             } else if (selectedFilter === "DANG_CHE_BIEN") {
-                emptyHint = "Hiện chưa có món nào đang chế biến (DANG_CHE_BIEN).";
+                emptyHint = "Hiện chưa có món nào đang chế biến.";
             } else {
                 emptyHint = "Hiện chưa có món nào đang chờ hoặc đang chế biến.";
             }

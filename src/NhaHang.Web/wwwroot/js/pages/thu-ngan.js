@@ -1,5 +1,5 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js";
-import { openModalPinQuanLy } from "../shared/modal-pin-quan-ly.js";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
+import { openModalPinQuanLy } from "../shared/modal-pin-quan-ly.js?v=20261204c";
 
 function escapeHtml(str) {
     if (str === null || str === undefined) return "";
@@ -20,6 +20,54 @@ function formatTime(isoString) {
     return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 }
 
+function formatDateTime(value) {
+    const d = value ? new Date(value) : new Date();
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+    });
+}
+
+function formatPaymentMethod(hinhThucTt) {
+    switch (hinhThucTt) {
+        case "TIEN_MAT": return "Tiền mặt";
+        case "CHUYEN_KHOAN": return "Chuyển khoản";
+        case "THE": return "Thẻ ngân hàng";
+        default: return hinhThucTt || "";
+    }
+}
+
+// Gộp hiển thị các dòng trùng món & trùng đơn giá chỉ trên mẫu in/modal (CSDL vẫn giữ đủ từng dòng Split Bill)
+function mergeReceiptItems(rawItems) {
+    const map = new Map();
+    for (const item of rawItems || []) {
+        const tenMon = String(item.tenMonSnapshot ?? item.tenMon ?? "").trim();
+        const donGia = Number(item.donGia ?? item.donGiaBan ?? 0);
+        const soLuong = Number(item.soLuong ?? 0);
+        const thanhTienDong = Number(item.thanhTienDong ?? (soLuong * donGia));
+        const key = `${item.maMon ?? ""}::${tenMon.toLowerCase()}::${donGia}`;
+
+        if (map.has(key)) {
+            const existing = map.get(key);
+            existing.soLuong += soLuong;
+            existing.thanhTienDong += thanhTienDong;
+        } else {
+            map.set(key, {
+                tenMon,
+                donGia,
+                soLuong,
+                thanhTienDong
+            });
+        }
+    }
+    return [...map.values()];
+}
+
 function renderStatusBadge(item) {
     if (item.maHd) {
         return `<span class="badge badge-paid">Đã xuất HĐ #${item.maHd}</span>`;
@@ -32,6 +80,7 @@ function renderStatusBadge(item) {
         case "DANG_CHE_BIEN":
             return `<span class="badge badge-cooking">Đang nấu</span>`;
         case "DA_HUY":
+        case "HUY_THUONG":
             return `<span class="badge badge-cancel">Đã hủy</span>`;
         case "HUY_HAO_HUT":
             return `<span class="badge badge-cancel">Hủy hao hụt</span>`;
@@ -41,33 +90,41 @@ function renderStatusBadge(item) {
 }
 
 function openInvoiceDetailModal(hoaDon) {
+    document.querySelectorAll(".printable-receipt-backdrop").forEach(el => el.remove());
+    const mergedRows = mergeReceiptItems(hoaDon.chiTiet);
     const backdrop = document.createElement("div");
-    backdrop.className = "modal-backdrop";
+    backdrop.className = "modal-backdrop printable-receipt-backdrop";
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
 
     backdrop.innerHTML = `
-        <div class="modal-card" style="max-width:540px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                <h3>Hóa đơn #${hoaDon.maHd} (Phiếu #${hoaDon.maPhieu})</h3>
-                <span class="badge badge-paid">BẤT BIẾN</span>
+        <div class="modal-card receipt-modal-card printable-receipt">
+            <div class="receipt-header-row">
+                <div>
+                    <div class="receipt-brand">NhaHangPOS</div>
+                    <h3>Hóa đơn #${hoaDon.maHd} (Phiếu #${hoaDon.maPhieu})</h3>
+                </div>
+                <span class="badge badge-ready receipt-status-badge">ĐÃ THANH TOÁN</span>
             </div>
-            <p style="font-size:13px;color:#475569;margin-bottom:12px;">
-                Bàn: <strong>${escapeHtml(hoaDon.tenBan)}</strong> |
-                Thu ngân: <strong>${escapeHtml(hoaDon.nguoiLap)}</strong> |
-                Hình thức: <strong>${escapeHtml(hoaDon.hinhThucTt)}</strong>
+            <p class="receipt-header-meta">
+                Bàn: <strong>${escapeHtml(hoaDon.tenBan)}</strong> ·
+                Thu ngân: <strong>${escapeHtml(hoaDon.nguoiLap)}</strong> ·
+                Hình thức: <strong>${escapeHtml(formatPaymentMethod(hoaDon.hinhThucTt))}</strong>
+                ${hoaDon.thoiGianLap ? `<br/>Thời gian xuất: <strong>${escapeHtml(formatDateTime(hoaDon.thoiGianLap))}</strong>` : ""}
             </p>
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Món ăn (Snapshot)</th>
+                        <th>Tên món</th>
                         <th class="text-center">SL</th>
                         <th class="text-right">Đơn giá</th>
                         <th class="text-right">Thành tiền</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${(hoaDon.chiTiet || []).map(ct => `
+                    ${mergedRows.map(ct => `
                         <tr>
-                            <td>${escapeHtml(ct.tenMonSnapshot)}</td>
+                            <td>${escapeHtml(ct.tenMon)}</td>
                             <td class="text-center">${ct.soLuong}</td>
                             <td class="text-right">${formatVnd(ct.donGia)}</td>
                             <td class="text-right"><strong>${formatVnd(ct.thanhTienDong)}</strong></td>
@@ -81,15 +138,102 @@ function openInvoiceDetailModal(hoaDon) {
                 <div class="summary-row"><span>Thuế VAT (${hoaDon.thueSuat}%):</span><span>+ ${formatVnd(hoaDon.thueVat)}</span></div>
                 <div class="summary-row total"><span>THANH TOÁN:</span><span>${formatVnd(hoaDon.thanhTien)}</span></div>
             </div>
-            ${hoaDon.ghiChu ? `<p style="font-size:13px;color:#64748b;">Ghi chú: ${escapeHtml(hoaDon.ghiChu)}</p>` : ""}
-            <div class="modal-actions">
+            ${hoaDon.ghiChu ? `<p style="font-size:13px;color:#475569;margin-bottom:6px;">Ghi chú: ${escapeHtml(hoaDon.ghiChu)}</p>` : ""}
+            <p class="receipt-footer-note">Hóa đơn đã chốt thanh toán — không thể chỉnh sửa.</p>
+            <div class="modal-actions no-print">
+                <button type="button" id="btn-print-hd-modal" class="btn btn-outline">In hóa đơn</button>
                 <button type="button" id="btn-close-hd-modal" class="btn btn-primary">Đóng</button>
             </div>
         </div>
     `;
 
     document.body.appendChild(backdrop);
+    backdrop.querySelector("#btn-print-hd-modal").addEventListener("click", () => window.print());
     backdrop.querySelector("#btn-close-hd-modal").addEventListener("click", () => backdrop.remove());
+}
+
+function openTamTinhModal({ phieu, selectedItems, tamTinh, hinhThucTt, ghiChu, thuNganName, onConfirmPay }) {
+    const mergedRows = mergeReceiptItems(selectedItems);
+    const backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop printable-receipt-backdrop";
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+
+    backdrop.innerHTML = `
+        <div class="modal-card receipt-modal-card printable-receipt">
+            <div class="receipt-header-row">
+                <div>
+                    <div class="receipt-brand">NhaHangPOS</div>
+                    <h3>PHIẾU TẠM TÍNH</h3>
+                </div>
+                <span class="badge badge-cooking receipt-status-badge">CHƯA THANH TOÁN</span>
+            </div>
+            <p class="receipt-header-meta">
+                Bàn: <strong>${escapeHtml(phieu.tenBan)}</strong> ·
+                Phiếu: <strong>#${phieu.maPhieu}</strong> ·
+                Thu ngân: <strong>${escapeHtml(thuNganName || "")}</strong><br/>
+                Giờ in: <strong>${escapeHtml(formatDateTime(new Date()))}</strong> ·
+                Hình thức dự kiến: <strong>${escapeHtml(formatPaymentMethod(hinhThucTt))}</strong>
+            </p>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Tên món</th>
+                        <th class="text-center">SL</th>
+                        <th class="text-right">Đơn giá</th>
+                        <th class="text-right">Thành tiền</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${mergedRows.map(ct => `
+                        <tr>
+                            <td>${escapeHtml(ct.tenMon)}</td>
+                            <td class="text-center">${ct.soLuong}</td>
+                            <td class="text-right">${formatVnd(ct.donGia)}</td>
+                            <td class="text-right"><strong>${formatVnd(ct.thanhTienDong)}</strong></td>
+                        </tr>
+                    `).join("")}
+                </tbody>
+            </table>
+            <div class="summary-box">
+                <div class="summary-row"><span>Tổng tiền hàng:</span><span>${formatVnd(tamTinh.tongTienHang)}</span></div>
+                <div class="summary-row"><span>Giảm giá:</span><span>- ${formatVnd(tamTinh.giamGia)}</span></div>
+                <div class="summary-row"><span>Thuế VAT (${tamTinh.thueSuat}%):</span><span>+ ${formatVnd(tamTinh.thueVat)}</span></div>
+                <div class="summary-row total"><span>KHÁCH PHẢI TRẢ:</span><span>${formatVnd(tamTinh.thanhTien)}</span></div>
+            </div>
+            ${ghiChu ? `<p style="font-size:13px;color:#475569;margin-bottom:6px;">Ghi chú: ${escapeHtml(ghiChu)}</p>` : ""}
+            <p class="receipt-footer-note">Phiếu tạm tính chỉ dùng để đối chiếu trước khi thanh toán — chưa xuất hóa đơn chính thức.</p>
+            <div class="modal-actions no-print">
+                <button type="button" id="btn-tt-back" class="btn btn-outline">Quay lại chỉnh sửa</button>
+                <button type="button" id="btn-tt-print" class="btn btn-outline">In phiếu tạm tính</button>
+                <button type="button" id="btn-tt-confirm-pay" class="btn btn-primary">Xác nhận thanh toán</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(backdrop);
+
+    const btnBack = backdrop.querySelector("#btn-tt-back");
+    const btnPrint = backdrop.querySelector("#btn-tt-print");
+    const btnConfirm = backdrop.querySelector("#btn-tt-confirm-pay");
+
+    btnBack.addEventListener("click", () => backdrop.remove());
+    btnPrint.addEventListener("click", () => window.print());
+    btnConfirm.addEventListener("click", async () => {
+        btnConfirm.disabled = true;
+        btnBack.disabled = true;
+        btnPrint.disabled = true;
+        btnConfirm.textContent = "Đang xuất hóa đơn...";
+        const ok = await onConfirmPay();
+        if (ok) {
+            backdrop.remove();
+        } else {
+            btnConfirm.disabled = false;
+            btnBack.disabled = false;
+            btnPrint.disabled = false;
+            btnConfirm.textContent = "Xác nhận thanh toán";
+        }
+    });
 }
 
 export function renderThuNganPage(container, session) {
@@ -255,7 +399,7 @@ export function renderThuNganPage(container, session) {
         if (state.phieuList.length === 0) {
             billListBox.innerHTML = `
                 <div style="padding:14px;background:#f8fafc;border-radius:8px;font-size:13px;color:#475569;">
-                    Hiện không có bàn nào đang mở phiếu (<code>DANG_MO</code>).
+                    Hiện không có bàn nào đang mở phiếu.
                 </div>
             `;
             return;
@@ -331,7 +475,7 @@ export function renderThuNganPage(container, session) {
                 ${state.hoaDonCuaPhieu.map(hd => `
                     <div class="invoice-history-item">
                         <div>
-                            <strong>Hóa đơn #${hd.maHd}</strong> • ${formatTime(hd.thoiGianLap)} • ${escapeHtml(hd.hinhThucTt)}
+                            <strong>Hóa đơn #${hd.maHd}</strong> • ${formatTime(hd.thoiGianLap)} • ${escapeHtml(formatPaymentMethod(hd.hinhThucTt))}
                             <div style="font-size:12px;color:#64748b;">${hd.chiTiet.length} dòng món • Tổng thu: <strong>${formatVnd(hd.thanhTien)}</strong></div>
                         </div>
                         <button type="button" class="btn btn-outline btn-sm btn-view-hd" data-ma-hd="${hd.maHd}">Xem HĐ</button>
@@ -446,8 +590,8 @@ export function renderThuNganPage(container, session) {
                     </div>
                 </div>
 
-                <button type="button" id="btn-calc-tam-tinh" class="btn btn-outline btn-sm">
-                    Xem tạm tính từ PostgreSQL (H5)
+                <button type="button" id="btn-calc-tam-tinh" class="btn btn-outline btn-sm" ${selectedCount === 0 ? "disabled" : ""}>
+                    Xem & In phiếu tạm tính
                 </button>
 
                 <div class="summary-box">
@@ -472,9 +616,9 @@ export function renderThuNganPage(container, session) {
                 <div class="form-group">
                     <label for="sel-hinh-thuc">Hình thức thanh toán</label>
                     <select id="sel-hinh-thuc">
-                        <option value="TIEN_MAT" ${state.hinhThucTt === "TIEN_MAT" ? "selected" : ""}>Tiền mặt (TIEN_MAT)</option>
-                        <option value="CHUYEN_KHOAN" ${state.hinhThucTt === "CHUYEN_KHOAN" ? "selected" : ""}>Chuyển khoản (CHUYEN_KHOAN)</option>
-                        <option value="THE" ${state.hinhThucTt === "THE" ? "selected" : ""}>Thẻ ngân hàng (THE)</option>
+                        <option value="TIEN_MAT" ${state.hinhThucTt === "TIEN_MAT" ? "selected" : ""}>Tiền mặt</option>
+                        <option value="CHUYEN_KHOAN" ${state.hinhThucTt === "CHUYEN_KHOAN" ? "selected" : ""}>Chuyển khoản</option>
+                        <option value="THE" ${state.hinhThucTt === "THE" ? "selected" : ""}>Thẻ ngân hàng</option>
                     </select>
                 </div>
 
@@ -495,41 +639,21 @@ export function renderThuNganPage(container, session) {
             </div>
         `;
 
-        checkoutBox.querySelector("#inp-giam-gia").addEventListener("change", async (e) => {
-            state.giamGia = Math.max(0, Number(e.target.value || 0));
-            await fetchTamTinh();
-        });
+        const inpGiamGia = checkoutBox.querySelector("#inp-giam-gia");
+        const inpThueSuat = checkoutBox.querySelector("#inp-thue-suat");
 
-        checkoutBox.querySelector("#inp-thue-suat").addEventListener("change", async (e) => {
-            state.thueSuat = Math.min(100, Math.max(0, Number(e.target.value || 0)));
-            await fetchTamTinh();
-        });
+        const syncInputs = () => {
+            state.giamGia = Math.max(0, Number(inpGiamGia.value || 0));
+            state.thueSuat = Math.min(100, Math.max(0, Number(inpThueSuat.value || 0)));
+        };
 
-        checkoutBox.querySelector("#sel-hinh-thuc").addEventListener("change", (e) => {
-            state.hinhThucTt = e.target.value;
-        });
-
-        checkoutBox.querySelector("#inp-hd-ghichu").addEventListener("input", (e) => {
-            state.ghiChu = e.target.value;
-        });
-
-        checkoutBox.querySelector("#btn-calc-tam-tinh").addEventListener("click", async () => {
-            await fetchTamTinh();
-            if (state.tamTinh) {
-                showToast("Đã cập nhật số liệu tạm tính từ fn_xem_tam_tinh.", "info");
-            }
-        });
-
-        checkoutBox.querySelector("#btn-thanh-toan").addEventListener("click", async (e) => {
+        async function executeThanhToan() {
+            syncInputs();
             const mangMaCt = [...state.selectedMaCts];
             if (mangMaCt.length === 0) {
                 showToast("Vui lòng chọn ít nhất 1 dòng món đã lên bàn.", "error");
-                return;
+                return false;
             }
-
-            const btn = e.currentTarget;
-            btn.disabled = true;
-            btn.textContent = "Đang xuất hóa đơn...";
 
             try {
                 const res = await ApiClient.post("/api/ThuNgan/thanh-toan", {
@@ -546,11 +670,64 @@ export function renderThuNganPage(container, session) {
                     openInvoiceDetailModal(res.hoaDon);
                 }
                 await loadPhieuDangMo(true);
+                return true;
             } catch {
-                // Lỗi từ PostgreSQL / BUS đã được ApiClient hiển thị qua Toast
+                // Lỗi từ hệ thống đã được ApiClient hiển thị qua Toast
+                return false;
+            }
+        }
+
+        inpGiamGia.addEventListener("change", async () => {
+            syncInputs();
+            await fetchTamTinh();
+        });
+
+        inpThueSuat.addEventListener("change", async () => {
+            syncInputs();
+            await fetchTamTinh();
+        });
+
+        checkoutBox.querySelector("#sel-hinh-thuc").addEventListener("change", (e) => {
+            state.hinhThucTt = e.target.value;
+        });
+
+        checkoutBox.querySelector("#inp-hd-ghichu").addEventListener("input", (e) => {
+            state.ghiChu = e.target.value;
+        });
+
+        checkoutBox.querySelector("#btn-calc-tam-tinh").addEventListener("click", async () => {
+            syncInputs();
+            const mangMaCt = [...state.selectedMaCts];
+            if (mangMaCt.length === 0) {
+                showToast("Vui lòng chọn ít nhất 1 dòng món để xem phiếu tạm tính.", "error");
+                return;
+            }
+            await fetchTamTinh();
+            if (state.tamTinh) {
+                const selectedItems = phieu.chiTietMon.filter(ct => state.selectedMaCts.has(ct.maCt));
+                openTamTinhModal({
+                    phieu,
+                    selectedItems,
+                    tamTinh: state.tamTinh,
+                    hinhThucTt: state.hinhThucTt,
+                    ghiChu: state.ghiChu.trim(),
+                    thuNganName: session?.hoTen || "",
+                    onConfirmPay: executeThanhToan
+                });
+            }
+        });
+
+        checkoutBox.querySelector("#btn-thanh-toan").addEventListener("click", async (e) => {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            btn.textContent = "Đang xuất hóa đơn...";
+            try {
+                await executeThanhToan();
             } finally {
-                btn.disabled = false;
-                renderCheckoutPanel();
+                if (btn.isConnected) {
+                    btn.disabled = false;
+                    renderCheckoutPanel();
+                }
             }
         });
 

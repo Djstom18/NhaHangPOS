@@ -1,8 +1,9 @@
 ﻿const DEFAULT_LY_DO_OPTIONS = [
-    { value: "SAI_MON", label: "Sai món (SAI_MON)" },
-    { value: "MON_LOI", label: "Món lỗi chế biến (MON_LOI)" },
-    { value: "KHACH_BO_VE", label: "Khách bỏ về (KHACH_BO_VE)" },
-    { value: "QUAN_TANG", label: "Quán tặng (QUAN_TANG)" }
+    { value: "SAI_MON", label: "Sai món" },
+    { value: "MON_LOI", label: "Món lỗi chế biến" },
+    { value: "KHACH_DOI_Y", label: "Khách đổi ý" },
+    { value: "KHACH_BO_VE", label: "Khách bỏ về" },
+    { value: "QUAN_TANG", label: "Quán tặng" }
 ];
 
 function escapeHtml(value) {

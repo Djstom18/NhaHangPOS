@@ -1,17 +1,27 @@
-﻿import { AuthStore } from "./core/auth-store.js";
-import { showToast } from "./core/api-client.js";
-import { renderLoginPage } from "./pages/login.js";
-import { renderGoiMonPage } from "./pages/goi-mon.js";
-import { renderBepPage } from "./pages/bep.js";
-import { renderThuNganPage } from "./pages/thu-ngan.js";
-import { renderBaoCaoPage } from "./pages/bao-cao.js";
+﻿import { AuthStore } from "./core/auth-store.js?v=20261204c";
+import { showToast } from "./core/api-client.js?v=20261204c";
+import { renderLoginPage } from "./pages/login.js?v=20261204c";
+import { renderGoiMonPage } from "./pages/goi-mon.js?v=20261204c";
+import { renderBepPage } from "./pages/bep.js?v=20261204c";
+import { renderThuNganPage } from "./pages/thu-ngan.js?v=20261204c";
+import { renderBaoCaoPage } from "./pages/bao-cao.js?v=20261204c";
 
 const TABS = [
-    { id: "goi-mon", label: "1. Bàn & Gọi món (TV1)", render: renderGoiMonPage },
-    { id: "bep", label: "2. Màn hình Bếp (TV2)", render: renderBepPage },
-    { id: "thu-ngan", label: "3. Thu ngân & Split Bill (TV3)", render: renderThuNganPage },
-    { id: "bao-cao", label: "4. Báo cáo & Nhật ký (TV3)", render: renderBaoCaoPage }
+    { id: "goi-mon", label: "1. Bàn & Gọi món", render: renderGoiMonPage },
+    { id: "bep", label: "2. Màn hình Bếp (KDS)", render: renderBepPage },
+    { id: "thu-ngan", label: "3. Thu ngân & Thanh toán", render: renderThuNganPage },
+    { id: "bao-cao", label: "4. Báo cáo & Nhật ký", render: renderBaoCaoPage }
 ];
+
+function formatRoleLabel(vaiTro) {
+    switch (vaiTro) {
+        case "PHUC_VU": return "Phục vụ";
+        case "BEP": return "Bếp";
+        case "THU_NGAN": return "Thu ngân";
+        case "QUAN_LY": return "Quản lý";
+        default: return vaiTro || "";
+    }
+}
 
 function getDefaultTabByRole(vaiTro) {
     switch (vaiTro) {
@@ -36,7 +46,7 @@ function renderMainShell(session) {
             <nav class="nav-tabs" id="nav-tabs"></nav>
             <div class="user-info">
                 <span><strong>${session.hoTen}</strong> (ID: ${session.maNv})</span>
-                <span class="role-badge">${session.vaiTro}</span>
+                <span class="role-badge">${formatRoleLabel(session.vaiTro)}</span>
                 <button id="btn-logout" class="btn btn-outline btn-sm">Đăng xuất</button>
             </div>
         </header>

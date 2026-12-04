@@ -965,6 +965,11 @@ body {
         border-color: #fde68a;
     }
 
+    .tv1-table-card.maintenance {
+        background: #fef2f2;
+        border-color: #fecaca;
+    }
+
     .tv1-table-card.selected {
         border: 2px solid var(--primary);
         box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
@@ -1120,3 +1125,80 @@ body {
         border-radius: 8px;
         font-size: 13.5px;
     }
+
+/* ==================== PHIEU TAM TINH & HOA DON IN AN ==================== */
+.receipt-modal-card {
+    max-width: 560px;
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+}
+
+.receipt-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed #cbd5e1;
+}
+
+.receipt-brand {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--primary);
+    margin-bottom: 2px;
+}
+
+.receipt-status-badge {
+    font-size: 12px;
+    padding: 4px 10px;
+    white-space: nowrap;
+}
+
+.receipt-header-meta {
+    font-size: 13px;
+    color: #475569;
+    margin-bottom: 12px;
+    line-height: 1.6;
+}
+
+.receipt-footer-note {
+    font-size: 12.5px;
+    color: #64748b;
+    font-style: italic;
+    text-align: center;
+    margin-top: 8px;
+}
+
+@media print {
+    body {
+        background: #fff !important;
+        color: #000 !important;
+    }
+
+    #app,
+    #toast-container,
+    .no-print,
+    .modal-backdrop:not(.printable-receipt-backdrop) {
+        display: none !important;
+    }
+
+    .printable-receipt-backdrop {
+        position: static !important;
+        inset: auto !important;
+        background: transparent !important;
+        padding: 0 !important;
+        display: block !important;
+    }
+
+    .printable-receipt {
+        max-width: 100% !important;
+        width: 100% !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+}

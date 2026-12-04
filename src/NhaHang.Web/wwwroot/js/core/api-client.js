@@ -1,4 +1,4 @@
-﻿import { AuthStore } from "./auth-store.js";
+﻿import { AuthStore } from "./auth-store.js?v=20261204c";
 
 export function showToast(message, type = "info") {
     let container = document.getElementById("toast-container");

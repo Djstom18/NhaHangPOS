@@ -1,4 +1,4 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
 
 function escapeHtml(str) {
     if (str === null || str === undefined) return "";
@@ -73,6 +73,16 @@ function renderLyDoBadge(maLyDo) {
     }
 }
 
+function formatRoleLabel(vaiTro) {
+    switch (vaiTro) {
+        case "PHUC_VU": return "Phục vụ";
+        case "BEP": return "Bếp";
+        case "THU_NGAN": return "Thu ngân";
+        case "QUAN_LY": return "Quản lý";
+        default: return vaiTro || "";
+    }
+}
+
 export function renderBaoCaoPage(container, session) {
     const today = new Date();
     const ninetyDaysAgo = new Date();
@@ -86,7 +96,7 @@ export function renderBaoCaoPage(container, session) {
                     <div>
                         <h2 style="font-size:18px;color:#0f172a;">Dashboard Doanh thu, Hao hụt & Nhật ký kiểm toán</h2>
                         <p style="font-size:13px;color:#64748b;">
-                            Đang đăng nhập: <strong>${escapeHtml(session.hoTen)}</strong> (${escapeHtml(session.vaiTro)})
+                            Đang đăng nhập: <strong>${escapeHtml(session.hoTen)}</strong> (${escapeHtml(formatRoleLabel(session.vaiTro))})
                         </p>
                     </div>
                     <div style="display:flex;align-items:end;gap:10px;flex-wrap:wrap;">
@@ -129,7 +139,7 @@ export function renderBaoCaoPage(container, session) {
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:16px;">
                 <section class="card">
                     <div class="section-header">
-                        <h3>1. Doanh thu theo ngày (fn_thong_ke_doanh_thu)</h3>
+                        <h3>1. Doanh thu theo ngày</h3>
                     </div>
                     <div id="box-doanh-thu" style="max-height:340px;overflow:auto;">
                         <p style="color:#64748b;font-size:13px;">Đang tải dữ liệu...</p>
@@ -138,7 +148,7 @@ export function renderBaoCaoPage(container, session) {
 
                 <section class="card">
                     <div class="section-header">
-                        <h3>2. Top 10 món bán chạy (vw_top_mon_ban_chay)</h3>
+                        <h3>2. Top 10 món bán chạy</h3>
                     </div>
                     <div id="box-top-mon" style="max-height:340px;overflow:auto;">
                         <p style="color:#64748b;font-size:13px;">Đang tải dữ liệu...</p>
@@ -149,22 +159,22 @@ export function renderBaoCaoPage(container, session) {
             <!-- HÀNG 3: BÁO CÁO HAO HỤT THEO MÃ LÝ DO -->
             <section class="card">
                 <div class="section-header">
-                    <h3>3. Báo cáo hủy hao hụt tách bạch theo lý do (vw_bao_cao_hao_hut_theo_ly_do)</h3>
+                    <h3>3. Báo cáo hủy hao hụt theo lý do</h3>
                 </div>
                 <div id="box-hao-hut" style="overflow-x:auto;">
                     <p style="color:#64748b;font-size:13px;">Đang tải dữ liệu...</p>
                 </div>
             </section>
 
-            <!-- HÀNG 4: TRA CỨU NHẬT KÝ THAO TÁC BẤT BIẾN -->
+            <!-- HÀNG 4: TRA CỨU NHẬT KÝ THAO TÁC -->
             <section class="card">
                 <div class="section-header" style="flex-wrap:wrap;">
-                    <h3>4. Nhật ký kiểm toán bất biến (nhat_ky_thao_tac — H2 & Nhánh D)</h3>
+                    <h3>4. Nhật ký thao tác hệ thống</h3>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <select id="nk-trang-thai" style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;">
                             <option value="">Tất cả trạng thái</option>
-                            <option value="THANH_CONG">THANH_CONG</option>
-                            <option value="THAT_BAI">THAT_BAI (Bị chặn / Sai PIN)</option>
+                            <option value="THANH_CONG">Thành công</option>
+                            <option value="THAT_BAI">Thất bại (Bị chặn / Sai PIN)</option>
                         </select>
                         <button type="button" id="btn-tai-nhat-ky" class="btn btn-outline btn-sm">Lọc nhật ký</button>
                     </div>
@@ -224,6 +234,7 @@ export function renderBaoCaoPage(container, session) {
                             <th>Ngày</th>
                             <th class="text-center">Số HĐ</th>
                             <th class="text-right">Tiền hàng</th>
+                            <th class="text-right">Giảm giá</th>
                             <th class="text-right">VAT</th>
                             <th class="text-right">Thực thu</th>
                         </tr>
@@ -233,6 +244,7 @@ export function renderBaoCaoPage(container, session) {
                 const ngay = r.ngay ?? r.ngayLap ?? r.thoiGian;
                 const soHd = pickNumber(r, ["soHoaDon", "soLuongHoaDon"], ["hoadon", "sohd"]);
                 const tienHang = pickNumber(r, ["tongTienHang", "tienHang"], ["tienhang"]);
+                const giamGia = pickNumber(r, ["tongGiamGia", "giamGia"], ["giamgia"]);
                 const vat = pickNumber(r, ["tongThueVat", "tongVat", "tienThueVat", "thueVat"], ["vat"]);
                 const thucThu = pickNumber(r, ["doanhThuThucThu", "doanhThu", "tongDoanhThu", "thanhTien"]);
                 return `
@@ -240,6 +252,7 @@ export function renderBaoCaoPage(container, session) {
                                     <td><strong>${formatDateDisplay(ngay)}</strong></td>
                                     <td class="text-center">${soHd}</td>
                                     <td class="text-right">${formatVnd(tienHang)}</td>
+                                    <td class="text-right">${formatVnd(giamGia)}</td>
                                     <td class="text-right">${formatVnd(vat)}</td>
                                     <td class="text-right" style="color:var(--primary);font-weight:700;">${formatVnd(thucThu)}</td>
                                 </tr>
@@ -369,7 +382,7 @@ export function renderBaoCaoPage(container, session) {
                             <th>Bảng / Bản ghi</th>
                             <th>Hành động</th>
                             <th>Kết quả</th>
-                            <th>DB User (Role thật)</th>
+                            <th>Vai trò thực thi</th>
                             <th>Lý do & Chi tiết</th>
                         </tr>
                     </thead>

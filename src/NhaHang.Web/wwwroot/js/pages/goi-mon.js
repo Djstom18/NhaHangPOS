@@ -1,4 +1,4 @@
-﻿import { ApiClient, showToast } from "../core/api-client.js";
+﻿import { ApiClient, showToast } from "../core/api-client.js?v=20261204c";
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return "";
@@ -21,6 +21,75 @@ function formatTime(isoString) {
     return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 }
 
+function getBanStatusInfo(trangThai) {
+    switch (trangThai) {
+        case "TRONG":
+            return {
+                label: "Trống",
+                upperLabel: "TRỐNG",
+                badgeClass: "badge-ready",
+                cardClass: "empty",
+                subText: "Sẵn sàng đón khách",
+                detailText: "đang trống."
+            };
+        case "CO_KHACH":
+            return {
+                label: "Có khách",
+                upperLabel: "ĐANG CÓ KHÁCH",
+                badgeClass: "badge-cooking",
+                cardClass: "occupied",
+                subText: "Đang phục vụ",
+                detailText: "đang có khách."
+            };
+        case "BAO_TRI":
+            return {
+                label: "Bảo trì",
+                upperLabel: "ĐANG BẢO TRÌ",
+                badgeClass: "badge-cancel",
+                cardClass: "maintenance",
+                subText: "Đang bảo trì",
+                detailText: "đang bảo trì — không thể mở bàn."
+            };
+        default:
+            return {
+                label: trangThai || "Không rõ",
+                upperLabel: trangThai || "KHÔNG RÕ",
+                badgeClass: "",
+                cardClass: "",
+                subText: "",
+                detailText: ""
+            };
+    }
+}
+
+function getBanStatusBadge(trangThai) {
+    const info = getBanStatusInfo(trangThai);
+    return `<span class="badge ${info.badgeClass}">${escapeHtml(info.label)}</span>`;
+}
+
+function getMonAnStatusBadge(trangThai) {
+    switch (trangThai) {
+        case "DANG_BAN":
+            return `<span class="badge badge-ready">Đang bán</span>`;
+        case "TAM_HET":
+            return `<span class="badge badge-cooking">Tạm hết</span>`;
+        case "NGUNG_BAN":
+            return `<span class="badge badge-cancel">Ngừng bán</span>`;
+        default:
+            return `<span class="badge">${escapeHtml(trangThai)}</span>`;
+    }
+}
+
+function getRoleLabel(vaiTro) {
+    switch (vaiTro) {
+        case "PHUC_VU": return "Phục vụ";
+        case "BEP": return "Bếp";
+        case "THU_NGAN": return "Thu ngân";
+        case "QUAN_LY": return "Quản lý";
+        default: return vaiTro || "";
+    }
+}
+
 function getStatusBadge(trangThai) {
     switch (trangThai) {
         case "CHO_CHE_BIEN":
@@ -30,6 +99,7 @@ function getStatusBadge(trangThai) {
         case "DA_LEN_MON":
             return `<span class="badge badge-ready">Đã lên món</span>`;
         case "DA_HUY":
+        case "HUY_THUONG":
             return `<span class="badge badge-cancel">Đã hủy</span>`;
         case "HUY_HAO_HUT":
             return `<span class="badge badge-cancel">Hủy hao hụt</span>`;
@@ -209,17 +279,17 @@ export function renderGoiMonPage(container, session) {
                     <h3 style="margin-bottom:8px;">Hủy món thường — ${escapeHtml(item.tenMon)}</h3>
                     <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
                         Dòng #${item.maCt} · Số lượng: <strong>${item.soLuong}</strong>.
-                        Nếu món đã nấu hoặc đã lên món, CSDL sẽ từ chối và yêu cầu PIN Quản lý.
+                        Món đang chế biến hoặc đã lên bàn không thể hủy thường — cần Quản lý duyệt bằng mã PIN.
                     </p>
                     <form id="form-huy-thuong" class="form-stack">
                         <div class="form-group">
                             <label>Lý do hủy *</label>
                             <select name="maLyDo" required>
-                                <option value="KHACH_DOI_Y">KHACH_DOI_Y — Khách đổi ý</option>
-                                <option value="SAI_MON">SAI_MON — Phục vụ bấm nhầm món</option>
-                                <option value="MON_LOI">MON_LOI — Món bị lỗi</option>
-                                <option value="KHACH_BO_VE">KHACH_BO_VE — Khách bỏ về</option>
-                                <option value="QUAN_TANG">QUAN_TANG — Quán tặng</option>
+                                <option value="KHACH_DOI_Y">Khách đổi ý</option>
+                                <option value="SAI_MON">Phục vụ bấm nhầm món</option>
+                                <option value="MON_LOI">Món bị lỗi</option>
+                                <option value="KHACH_BO_VE">Khách bỏ về</option>
+                                <option value="QUAN_TANG">Quán tặng</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -263,6 +333,7 @@ export function renderGoiMonPage(container, session) {
     function openChuyenBanModal(phieu) {
         const modalRoot = container.querySelector("#tv1-modal-root");
         const otherTables = state.bans.filter(b => b.maBan !== phieu.maBan);
+        const firstAvailable = otherTables.find(b => b.trangThai === "TRONG");
 
         modalRoot.innerHTML = `
             <div class="modal-backdrop">
@@ -274,18 +345,24 @@ export function renderGoiMonPage(container, session) {
                     </p>
                     <form id="form-chuyen-ban" class="form-stack">
                         <div class="form-group">
-                            <label>Chọn bàn đích *</label>
+                            <label>Chọn bàn đích (chỉ chọn được bàn trống) *</label>
                             <select name="maBanDich" required>
-                                ${otherTables.map(b => `
-                                    <option value="${b.maBan}">
-                                        ${escapeHtml(b.tenBan)} (${escapeHtml(b.khuVuc)}) — ${b.trangThai === "TRONG" ? "TRỐNG" : "ĐANG CÓ KHÁCH"}
+                                ${!firstAvailable ? `<option value="" disabled selected>Hiện không còn bàn trống</option>` : ""}
+                                ${otherTables.map(b => {
+            const st = getBanStatusInfo(b.trangThai);
+            const isAvailable = b.trangThai === "TRONG";
+            const isDefault = firstAvailable && b.maBan === firstAvailable.maBan;
+            return `
+                                    <option value="${b.maBan}" ${isAvailable ? "" : "disabled"} ${isDefault ? "selected" : ""}>
+                                        ${escapeHtml(b.tenBan)} (${escapeHtml(b.khuVuc)}) — ${escapeHtml(st.upperLabel)}
                                     </option>
-                                `).join("")}
+                                `;
+        }).join("")}
                             </select>
                         </div>
                         <div class="modal-actions">
                             <button type="button" class="btn btn-outline" id="btn-close-modal">Hủy</button>
-                            <button type="submit" class="btn btn-primary">Xác nhận chuyển bàn</button>
+                            <button type="submit" class="btn btn-primary" ${!firstAvailable ? "disabled" : ""}>Xác nhận chuyển bàn</button>
                         </div>
                     </form>
                 </div>
@@ -321,11 +398,11 @@ export function renderGoiMonPage(container, session) {
     // ==================== RENDER HELPERS ====================
     function renderErrorBanner() {
         if (!state.errorBanner) return "";
-        const { statusCode, sqlState, message } = state.errorBanner;
+        const { message } = state.errorBanner;
         return `
             <div class="tv1-error-banner">
                 <div>
-                    <strong>Lỗi thực thi (${statusCode || "NETWORK"}${sqlState ? ` · SQLSTATE ${escapeHtml(sqlState)}` : ""}):</strong>
+                    <strong>Thông báo:</strong>
                     <span>${escapeHtml(message)}</span>
                 </div>
                 <button type="button" class="btn btn-outline btn-sm" id="btn-dismiss-err">Ẩn</button>
@@ -373,18 +450,15 @@ export function renderGoiMonPage(container, session) {
                         ${filteredBans.length === 0
                 ? `<p style="color:var(--muted);font-size:13.5px;">Không có bàn nào trong khu vực đã chọn.</p>`
                 : filteredBans.map(b => {
-            const isMaintenance = b.trangThai === "BAO_TRI";
-            const isOccupied = b.trangThai === "CO_KHACH";
+            const st = getBanStatusInfo(b.trangThai);
             const isSelected = b.maBan === state.selectedBanId;
-            const statusClass = isMaintenance ? "badge-cancel" : (isOccupied ? "badge-cooking" : "badge-ready");
-            const statusText = isMaintenance ? "Bảo trì" : (isOccupied ? "Có khách" : "Trống");
             return `
-                                <div class="tv1-table-card ${isOccupied || isMaintenance ? "occupied" : "empty"} ${isSelected ? "selected" : ""}"
+                                <div class="tv1-table-card ${st.cardClass} ${isSelected ? "selected" : ""}"
                                      data-maban="${b.maBan}">
                                     <div class="tv1-table-top">
                                         <strong>${escapeHtml(b.tenBan)}</strong>
-                                        <span class="badge ${statusClass}">
-                                            ${statusText}
+                                        <span class="badge ${st.badgeClass}">
+                                            ${escapeHtml(st.label)}
                                         </span>
                                     </div>
                                     <div class="tv1-table-meta">
@@ -393,7 +467,7 @@ export function renderGoiMonPage(container, session) {
                                     <div class="tv1-table-meta">
                                         ${b.maPhieuDangMo
                     ? `Phiếu <strong>#${b.maPhieuDangMo}</strong> (${formatTime(b.thoiGianMo)})`
-                    : (isMaintenance ? "Đang bảo trì" : "Sẵn sàng đón khách")}
+                    : escapeHtml(st.subText)}
                                     </div>
                                 </div>
                             `;
@@ -439,7 +513,7 @@ export function renderGoiMonPage(container, session) {
                         ? `<span class="badge tv1-badge-blue">Bếp nấu</span>`
                         : `<span class="badge badge-ready">Lên ngay</span>`}
                                             ${m.trangThai !== "DANG_BAN"
-                        ? `<span class="badge badge-cancel">${escapeHtml(m.trangThai)}</span>`
+                        ? getMonAnStatusBadge(m.trangThai)
                         : ""}
                                         </div>
                                         <div class="tv1-menu-sub">
@@ -452,7 +526,7 @@ export function renderGoiMonPage(container, session) {
                                                 <option value="MANG_VE">Mang về</option>
                                             </select>
                                             <input type="text" name="ghiChu" placeholder="Ghi chú..." class="tv1-note-input" />
-                                            <button type="submit" class="btn btn-primary btn-sm" ${!phieu ? "disabled" : ""}>
+                                            <button type="submit" class="btn btn-primary btn-sm" ${!phieu || m.trangThai !== "DANG_BAN" ? "disabled" : ""}>
                                                 + Gọi
                                             </button>
                                         </div>
@@ -473,16 +547,21 @@ export function renderGoiMonPage(container, session) {
 
                     ${!selectedBan ? `<p style="color:var(--muted);">Chọn một bàn bên trái để thao tác.</p>` : ""}
 
-                    ${selectedBan && !phieu ? `
+                    ${selectedBan && !phieu ? (() => {
+            const selSt = getBanStatusInfo(selectedBan.trangThai);
+            const isMaintenance = selectedBan.trangThai === "BAO_TRI";
+            return `
                         <div class="placeholder-box" style="padding:20px;">
                             <p style="margin-bottom:12px;">
-                                <strong>${escapeHtml(selectedBan.tenBan)}</strong> (${escapeHtml(selectedBan.khuVuc)}) ${selectedBan.trangThai === "BAO_TRI" ? "đang bảo trì." : "đang trống."}
+                                <strong>${escapeHtml(selectedBan.tenBan)}</strong> (${escapeHtml(selectedBan.khuVuc)}) ${escapeHtml(selSt.detailText)}
                             </p>
-                            <button class="btn btn-primary btn-block" id="btn-mo-ban" data-maban="${selectedBan.maBan}">
-                                Mở bàn & Tạo phiếu gọi món
+                            <button class="btn btn-primary btn-block" id="btn-mo-ban" data-maban="${selectedBan.maBan}"
+                                    ${isMaintenance ? 'disabled title="Bàn đang bảo trì — không thể mở bàn"' : ""}>
+                                ${isMaintenance ? "Bàn đang bảo trì" : "Mở bàn & Tạo phiếu gọi món"}
                             </button>
                         </div>
-                    ` : ""}
+                    `;
+        })() : ""}
 
                     ${phieu ? `
                         <div class="tv1-phieu-meta">
@@ -517,8 +596,14 @@ export function renderGoiMonPage(container, session) {
 
                                             ${!isCancelled && !isPaid ? `
                                                 <div class="tv1-order-actions">
+                                                    <button type="button" class="btn btn-primary btn-sm btn-goi-them"
+                                                            data-mamon="${ct.maMon}" data-loai="${escapeHtml(ct.loaiPhucVu)}"
+                                                            title="Tạo thêm 1 dòng gọi mới (SL = 1) gửi xuống Bếp">
+                                                        + Gọi thêm
+                                                    </button>
                                                     <button type="button" class="btn btn-outline btn-sm btn-giam-sl"
-                                                            data-mact="${ct.maCt}" data-sl="${ct.soLuong}">
+                                                            data-mact="${ct.maCt}" data-sl="${ct.soLuong}"
+                                                            ${ct.soLuong <= 1 ? 'disabled title="Số lượng còn 1 — dùng nút Hủy món nếu muốn hủy"' : ""}>
                                                         Giảm SL (-1)
                                                     </button>
                                                     <button type="button" class="btn btn-danger btn-sm btn-huy-mon"
@@ -548,7 +633,7 @@ export function renderGoiMonPage(container, session) {
         return `
             <div class="card">
                 <div class="section-header">
-                    <h3>Quản lý Danh mục Hệ thống (EF Core CRUD — Phân quyền RLS/GRANT)</h3>
+                    <h3>Quản lý Danh mục Hệ thống</h3>
                     <div class="filter-bar" style="margin-bottom:0;">
                         <button class="btn btn-sm ${state.adminEntity === "mon-an" ? "btn-primary" : "btn-outline"}" data-admin-tab="mon-an">Món ăn</button>
                         <button class="btn btn-sm ${state.adminEntity === "danh-muc" ? "btn-primary" : "btn-outline"}" data-admin-tab="danh-muc">Danh mục</button>
@@ -557,8 +642,7 @@ export function renderGoiMonPage(container, session) {
                     </div>
                 </div>
                 <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
-                    Lưu ý: CSDL chỉ cấp quyền INSERT/UPDATE/DELETE các bảng danh mục cho <strong>role_quanly</strong>.
-                    Nếu đăng nhập bằng Phục vụ/Bếp/Thu ngân và bấm Thêm/Sửa/Khóa, PostgreSQL sẽ chặn lỗi <code>42501</code>.
+                    Chỉ tài khoản <strong>Quản lý</strong> có quyền thêm mới, cập nhật hoặc ngừng kích hoạt danh mục, thực đơn, bàn và nhân viên.
                 </p>
 
                 ${renderAdminEntityContent()}
@@ -607,7 +691,7 @@ export function renderGoiMonPage(container, session) {
                     <input type="number" name="donGia" placeholder="Đơn giá (VNĐ) *" min="0" step="1000" required />
                     <input type="text" name="donViTinh" value="Phần" placeholder="ĐVT" required />
                     <select name="canCheBien">
-                        <option value="true">Bếp chế biến (BR04)</option>
+                        <option value="true">Bếp chế biến</option>
                         <option value="false">Không chế biến (Lên ngay)</option>
                     </select>
                     <button type="submit" class="btn btn-primary btn-sm">+ Thêm món</button>
@@ -626,7 +710,7 @@ export function renderGoiMonPage(container, session) {
                                 <td><strong>${escapeHtml(m.tenMon)}</strong></td>
                                 <td class="text-right">${formatMoney(m.donGia)} / ${escapeHtml(m.donViTinh)}</td>
                                 <td>${m.canCheBien ? "Có" : "Không"}</td>
-                                <td>${m.trangThai === "DANG_BAN" ? `<span class="badge badge-ready">Đang bán</span>` : `<span class="badge badge-cancel">${escapeHtml(m.trangThai)}</span>`}</td>
+                                <td>${getMonAnStatusBadge(m.trangThai)}</td>
                                 <td class="text-right">
                                     <button class="btn btn-danger btn-sm btn-del-mon" data-id="${m.maMon}">Ngừng bán</button>
                                 </td>
@@ -658,7 +742,7 @@ export function renderGoiMonPage(container, session) {
                                 <td><strong>${escapeHtml(b.tenBan)}</strong></td>
                                 <td>${escapeHtml(b.khuVuc)}</td>
                                 <td>${b.sucChua} ghế</td>
-                                <td>${escapeHtml(b.trangThai)}</td>
+                                <td>${getBanStatusBadge(b.trangThai)}</td>
                                 <td>${b.isActive ? `<span class="badge badge-ready">Hoạt động</span>` : `<span class="badge badge-cancel">Khóa</span>`}</td>
                                 <td class="text-right">
                                     <button class="btn btn-danger btn-sm btn-del-ban" data-id="${b.maBan}">Khóa bàn</button>
@@ -676,10 +760,10 @@ export function renderGoiMonPage(container, session) {
                 <input type="text" name="taiKhoan" placeholder="Tài khoản *" required />
                 <input type="password" name="matKhau" placeholder="Mật khẩu *" required />
                 <select name="vaiTro">
-                    <option value="PHUC_VU">PHUC_VU</option>
-                    <option value="BEP">BEP</option>
-                    <option value="THU_NGAN">THU_NGAN</option>
-                    <option value="QUAN_LY">QUAN_LY</option>
+                    <option value="PHUC_VU">Phục vụ</option>
+                    <option value="BEP">Bếp</option>
+                    <option value="THU_NGAN">Thu ngân</option>
+                    <option value="QUAN_LY">Quản lý</option>
                 </select>
                 <input type="password" name="pin" placeholder="PIN (nếu Quản lý)" maxlength="6" />
                 <button type="submit" class="btn btn-primary btn-sm">+ Thêm nhân viên</button>
@@ -696,7 +780,7 @@ export function renderGoiMonPage(container, session) {
                             <td>#${nv.maNv}</td>
                             <td><strong>${escapeHtml(nv.hoTen)}</strong></td>
                             <td>${escapeHtml(nv.taiKhoan)}</td>
-                            <td><span class="role-badge">${escapeHtml(nv.vaiTro)}</span></td>
+                            <td><span class="role-badge">${escapeHtml(getRoleLabel(nv.vaiTro))}</span></td>
                             <td>${nv.coPin ? "Đã cài" : "-"}</td>
                             <td>${nv.isActive ? `<span class="badge badge-ready">Hoạt động</span>` : `<span class="badge badge-cancel">Đã khóa</span>`}</td>
                             <td class="text-right">
@@ -714,9 +798,9 @@ export function renderGoiMonPage(container, session) {
         container.innerHTML = `
             <div class="tv1-subnav">
                 <div>
-                    <strong>Phân hệ Bàn, Gọi món & Danh mục (TV1)</strong>
+                    <strong>Quản lý Bàn, Gọi món & Danh mục</strong>
                     <span style="font-size:13px;color:var(--muted);margin-left:8px;">
-                        Nhân viên: ${escapeHtml(session.hoTen)} (${escapeHtml(session.vaiTro)})
+                        Nhân viên: ${escapeHtml(session.hoTen)} (${escapeHtml(getRoleLabel(session.vaiTro))})
                     </span>
                 </div>
                 <div style="display:flex;gap:8px;">
@@ -813,6 +897,12 @@ export function renderGoiMonPage(container, session) {
 
             container.querySelector("#btn-open-chuyen-ban")?.addEventListener("click", () => {
                 if (state.currentPhieu) openChuyenBanModal(state.currentPhieu);
+            });
+
+            container.querySelectorAll(".btn-goi-them").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    handleGoiMon(btn.dataset.mamon, 1, btn.dataset.loai || "TAI_BAN", null);
+                });
             });
 
             container.querySelectorAll(".btn-giam-sl").forEach(btn => {
